@@ -284,8 +284,19 @@ class Recognizer(threading.Thread):
         cfg = self.get_config()
         self.capture = create_capture(cfg["capture"])
         self.ocr = create_ocr(cfg["ocr"])
-        self.matcher = NameMatcher(min_ratio=cfg.get("min_ratio", 0.72))
+        self.build_matcher(cfg)
         self.state.status.update(capture=self.capture.describe(), ocr=self.ocr.name, error=None)
+
+    def build_matcher(self, cfg):
+        """対戦画面の名前の照合に使う名前の一覧。Champions で使えるポケモン (データ元の一覧) だけにする
+        (読み違いで Champions にいないポケモンにならないように)。一覧が無ければ全ポケモン。"""
+        usage = self.state.usage
+        roster = usage.roster()
+        names = None
+        if len(roster) >= 50:
+            names = sorted({resolve(k, usage).get("species") for k in roster} - {None})
+        self.matcher = NameMatcher(names, min_ratio=cfg.get("min_ratio", 0.72))
+        self._matcher_roster = len(roster)
 
     def run(self):
         while not self.stop_event.is_set():
@@ -394,6 +405,8 @@ class Recognizer(threading.Thread):
         return self.ocr.recognize(preprocess(frame.crop(box), scale))
 
     def process_frame(self, frame, cfg):
+        if len(self.state.usage.roster()) != getattr(self, "_matcher_roster", -1):
+            self.build_matcher(cfg)  # 採用率データを取り直して、使えるポケモンが変わった
         scale = cfg["ocr"].get("scale", getattr(self.ocr, "default_scale", 2.0))
         pv = cfg.get("preview") or {}
         if pv.get("enabled"):

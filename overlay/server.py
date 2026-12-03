@@ -158,9 +158,13 @@ def make_handler(app: App):
             if path == "/api/pokemon":
                 return self._json([{"key": e["key"], "display": e["display"], "rank": e.get("rank")}
                                    for e in app.usage.list()])
-            if path == "/api/names":  # 手動入力の候補 (採用率データがあるもの → 全ポケモン)
+            if path == "/api/names":  # 手動入力の候補 (Champions で使えるポケモン。一覧が無ければ全ポケモン)
+                from .names import resolve
+                roster = app.usage.roster()
+                extra = ([resolve(k, app.usage).get("display") for k in roster] if len(roster) >= 50
+                         else all_names_ja())
                 seen, out = set(), []
-                for n in [e["display"] for e in app.usage.list()] + all_names_ja():
+                for n in [e["display"] for e in app.usage.list()] + [x for x in extra if x]:
                     if n not in seen:
                         seen.add(n)
                         out.append(n)
