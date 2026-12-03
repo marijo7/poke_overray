@@ -84,6 +84,15 @@ class TestNames(unittest.TestCase):
 
 
 
+class TestGenderedMega(unittest.TestCase):
+    def test_meowstic_mega(self):
+        from overlay.names import mega_forms
+        self.assertEqual(mega_forms("ニャオニクス"), ["Meowstic-F-Mega", "Meowstic-M-Mega"])
+        self.assertEqual(resolve("Meowstic-M-Mega")["display"], "メガニャオニクス")
+        self.assertEqual(resolve("Meowstic-F-Mega")["display"], "メガニャオニクス(♀)")
+        self.assertEqual(resolve("Indeedee-F")["display"], "イエッサン(♀)")
+
+
 class TestPartialName(unittest.TestCase):
     def test_partial_katakana_is_unique_name(self):
         """名前の左が欠けて読めた (「マンダ９選」) → 1 匹にしか含まれない並びならそのポケモン"""

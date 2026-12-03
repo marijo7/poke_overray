@@ -1028,6 +1028,9 @@ class Recognizer(threading.Thread):
         forms = mega_forms(species)
         if not forms:
             return  # メガシンカしないポケモンは判定不要 (負荷もかけない)
+        if any("-F-Mega" in f or "-M-Mega" in f for f in forms):  # オス・メスで別のメガシンカ (ニャオニクス)
+            female = slot["ident"].endswith(("-F", "#F"))
+            forms = [f for f in forms if ("-F-Mega" in f) == female] or forms
         if is_mega(slot["ident"]):
             return  # メガシンカは戻らない
         outer, inner = crop_with_margin(frame, r["portrait"])

@@ -92,6 +92,9 @@ def showdown_to_ja(name: str):
         return ja, ja
     if form[0] == "Mega":
         return "メガ" + ja + "".join(form[1:]), ja
+    if len(form) >= 2 and form[1] == "Mega" and form[0] in ("M", "F", "Male", "Female"):
+        # オス・メスで別のメガシンカ (ニャオニクス): オスは「メガニャオニクス」、メスは「メガニャオニクス(♀)」
+        return "メガ" + ja + ("(♀)" if form[0] in ("F", "Female") else ""), ja
     label = "-".join(x for x in (_FORM_JA.get(f, f) for f in form) if x)
     return (f"{ja}({label})" if label else ja), ja
 
@@ -168,8 +171,8 @@ def _identifier(showdown: str) -> str:
     t = unicodedata.normalize("NFKD", showdown).encode("ascii", "ignore").decode().lower()
     t = re.sub(r"[.'’:]", "", t).replace(" ", "-")
     parts = t.split("-")
-    if len(parts) > 1 and parts[-1] in _SUFFIX_ALIAS:
-        parts[-1] = _SUFFIX_ALIAS[parts[-1]]
+    # 'Indeedee-F' → indeedee-female、'Meowstic-M-Mega' → meowstic-male-mega
+    parts = [parts[0]] + [_SUFFIX_ALIAS.get(p, p) for p in parts[1:]]
     return "-".join(parts)
 
 
@@ -297,6 +300,8 @@ def mega_forms(species_ja: str):
         base, form = split_showdown_name(sd)
         if form and form[0] == "Mega" and species_ja == species_ja_of(base):
             out.append(sd)
+        elif len(form) >= 2 and form[0] in ("Male", "Female") and form[1] == "Mega" and species_ja == species_ja_of(base):
+            out.append(f"{base}-{form[0][0]}-Mega")  # meowstic-male-mega → Meowstic-M-Mega (データ元の呼び方)
     return sorted(out)
 
 
