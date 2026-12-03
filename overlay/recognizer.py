@@ -861,6 +861,8 @@ class Recognizer(threading.Thread):
                 # 性別でデータが違うポケモン (イエッサン等) は、名前の横の ♀/♂ でどちらか決める
                 gender = detect_gender(crop_rect(frame, r["gender"])) if r.get("gender") else None
                 base = hint if hint and resolve(hint, self.state.usage).get("has_data") else species
+                # 名前欄にはフォルムが出ない (ロトム・ヒスイのすがた等)。選出画面のパーティで分かっていればそのフォルム
+                base = self.party_form(r.get("side", "opp"), species) or base
                 ident = with_gender(base.split("#")[0], species, gender, self.state.usage)  # 性別 (データ違い・見た目違い)
                 gkey = ident if ident != species else None
                 changed = current is None or current["species"] != species
@@ -907,6 +909,17 @@ class Recognizer(threading.Thread):
         if scored and (len(scored) < 2 or scored[0][0] - scored[1][0] >= 0.05):
             st.label_icon(scored[0][1], key)
             log.info("対戦に出てきた %s を、絵の似ている未登録アイコンとして登録 (%.2f)", info["display"], scored[0][0])
+
+    def party_form(self, side, species):
+        """パーティ (選出画面) の中の、この種族のポケモンの登録 (フォルム・性別つき。例: Rotom-Wash)。無ければ None"""
+        if not species:
+            return None
+        usage = self.state.usage
+        for m in self.state.parties.get(side) or []:
+            if not m.startswith(("icon:", "nick:")) and resolve(m, usage).get("species") == species \
+                    and not is_mega(resolve(m, usage).get("key") or ""):
+                return m
+        return None
 
     def fit_to_party(self, side, species, score, texts):
         """対戦画面で読んだ名前を、選出画面で分かったパーティに合わせる (カードにパーティ以外のポケモンを出さない)。

@@ -151,3 +151,16 @@ class TestFitToParty(unittest.TestCase):
     def test_no_party_no_change(self):
         self.st.parties["opp"] = []
         self.assertEqual(self.rec.fit_to_party("opp", "ミミッキュ", 1.0, ["ミミッキュ"])[0], "ミミッキュ")
+
+
+class TestPartyForm(unittest.TestCase):
+    def test_form_from_party(self):
+        """対戦画面では「ロトム」としか読めないが、選出画面のパーティにロトム(ウォッシュ)がいればそれ"""
+        from overlay.recognizer import Recognizer
+        st = State(usage(), nicknames=NicknameDB(Path(tempfile.mkdtemp()) / "n.json"))
+        rec = Recognizer(st, lambda: {})
+        st.parties["opp"] = ["Charizard", "Rotom-Wash", "icon:b1_2"]
+        self.assertEqual(rec.party_form("opp", "ロトム"), "Rotom-Wash")
+        self.assertEqual(resolve(rec.party_form("opp", "ロトム"))["display"], "ロトム(ウォッシュ)")
+        self.assertIsNone(rec.party_form("opp", "ガブリアス"))
+        self.assertIsNone(rec.party_form("me", "ロトム"))
