@@ -87,9 +87,10 @@ class TestNames(unittest.TestCase):
 class TestGenderedMega(unittest.TestCase):
     def test_meowstic_mega(self):
         from overlay.names import mega_forms
-        self.assertEqual(mega_forms("ニャオニクス"), ["Meowstic-F-Mega", "Meowstic-M-Mega"])
+        # オス・メスどちらから進化しても見た目・能力は同じ → メガシンカ先は 1 つ、性別は付けない
+        self.assertEqual(mega_forms("ニャオニクス"), ["Meowstic-M-Mega"])
         self.assertEqual(resolve("Meowstic-M-Mega")["display"], "メガニャオニクス")
-        self.assertEqual(resolve("Meowstic-F-Mega")["display"], "メガニャオニクス(♀)")
+        self.assertEqual(resolve("Meowstic-F-Mega")["display"], "メガニャオニクス")
         self.assertEqual(resolve("Indeedee-F")["display"], "イエッサン(♀)")
 
 

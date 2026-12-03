@@ -93,8 +93,8 @@ def showdown_to_ja(name: str):
     if form[0] == "Mega":
         return "メガ" + ja + "".join(form[1:]), ja
     if len(form) >= 2 and form[1] == "Mega" and form[0] in ("M", "F", "Male", "Female"):
-        # オス・メスで別のメガシンカ (ニャオニクス): オスは「メガニャオニクス」、メスは「メガニャオニクス(♀)」
-        return "メガ" + ja + ("(♀)" if form[0] in ("F", "Female") else ""), ja
+        # メガニャオニクス: 内部ではオス・メス別のフォルムだが、見た目も能力も同じなので性別は付けない
+        return "メガ" + ja, ja
     label = "-".join(x for x in (_FORM_JA.get(f, f) for f in form) if x)
     return (f"{ja}({label})" if label else ja), ja
 
@@ -300,8 +300,9 @@ def mega_forms(species_ja: str):
         base, form = split_showdown_name(sd)
         if form and form[0] == "Mega" and species_ja == species_ja_of(base):
             out.append(sd)
-        elif len(form) >= 2 and form[0] in ("Male", "Female") and form[1] == "Mega" and species_ja == species_ja_of(base):
-            out.append(f"{base}-{form[0][0]}-Mega")  # meowstic-male-mega → Meowstic-M-Mega (データ元の呼び方)
+        elif len(form) >= 2 and form[0] == "Male" and form[1] == "Mega" and species_ja == species_ja_of(base):
+            # メガニャオニクス: オス・メスで見た目も能力も同じなので 1 つにまとめる (データ元の呼び方 Meowstic-M-Mega)
+            out.append(f"{base}-M-Mega")
     return sorted(out)
 
 
