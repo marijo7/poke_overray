@@ -156,7 +156,8 @@ def make_handler(app: App):
                     forms = list(dict.fromkeys(by_species.get(info.get("species"), [])))
                     if len(forms) < 2 or any(f.endswith(("-F", "-M")) for f in forms) or k not in forms:
                         forms = []
-                    return dict(brief(k), megas=[brief(f) for f in mega_forms_of(k)], forms=[brief(f) for f in forms])
+                    return dict(brief(k), megas=[brief(f) for f in mega_forms_of(k)],
+                                forms=[dict(brief(f), megas=[brief(m) for m in mega_forms_of(f)]) for f in forms])
                 from .history import mega_form_of
 
                 def mega_info(r):  # メガシンカしたポケモン: {side: {key: メガシンカ前, sprite/display: メガシンカ後}}

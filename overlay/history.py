@@ -132,6 +132,17 @@ class History:
                     party = rec.get(side) or []
                     keys = [k for k in dict.fromkeys(str(k) for k in keys) if k in party][: self.MAX_PICK]
                     rec["seen"][side] = keys  # メガシンカの記録は選出とは別 (選出から外しても変えない)
+            if "form" in fields:  # 姿 (フォルム) の修正 (メガシンカの修正より先に): {"side", "from": 今のキー, "to": 新しいキー}
+                f = fields["form"] or {}
+                side, old, new = f.get("side"), str(f.get("from") or ""), str(f.get("to") or "")
+                party = rec.get(side) if side in ("me", "opp") else None
+                if party and old in party and new and new not in party and \
+                        (resolve(old) or {}).get("species") == (resolve(new) or {}).get("species"):
+                    rec[side] = [new if k == old else k for k in party]
+                    rec["seen"][side] = [new if k == old else k for k in rec["seen"][side]]
+                    if (rec.get("mega") or {}).get(side) == old:  # メガシンカしていれば、その姿のメガシンカに
+                        rec["mega"][side] = new
+                        rec.setdefault("mega_form", {})[side] = (mega_forms_of(new) or [None])[0]
             if "mega" in fields:  # メガシンカの修正: {"side": "me"/"opp", "form": メガシンカ後の姿 or null}
                 m = fields["mega"] or {}
                 side, form = m.get("side"), m.get("form")
@@ -144,17 +155,6 @@ class History:
                         base = next((k for k in rec.get(side) or [] if str(form) in mega_forms_of(k)), None)
                         if base:  # パーティにいるポケモンのメガシンカだけ (1 人 1 匹なので入れ替え。選出は変えない)
                             rec["mega"][side], rec["mega_form"][side] = base, str(form)
-            if "form" in fields:  # 姿 (フォルム) の修正: {"side", "from": 今のキー, "to": 新しいキー}
-                f = fields["form"] or {}
-                side, old, new = f.get("side"), str(f.get("from") or ""), str(f.get("to") or "")
-                party = rec.get(side) if side in ("me", "opp") else None
-                if party and old in party and new and new not in party and \
-                        (resolve(old) or {}).get("species") == (resolve(new) or {}).get("species"):
-                    rec[side] = [new if k == old else k for k in party]
-                    rec["seen"][side] = [new if k == old else k for k in rec["seen"][side]]
-                    if (rec.get("mega") or {}).get(side) == old:  # メガシンカしていれば、その姿のメガシンカに
-                        rec["mega"][side] = new
-                        rec.setdefault("mega_form", {})[side] = (mega_forms_of(new) or [None])[0]
             if "note" in fields:  # 対戦ごとの短いメモ
                 note = " ".join(str(fields["note"] or "").split())[:200]
                 if note:

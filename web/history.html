@@ -102,14 +102,9 @@
   .team .p:hover .f { opacity: 1; }
   .team .f:hover { color: var(--accent); border-color: var(--accent); }
   .team .rest .m { position: absolute; right: -3px; bottom: -3px; font-size: 8px; font-weight: 800; color: #fff; background: var(--accent);
-                   border: 1px solid var(--accent); border-radius: 4px; padding: 0 2px; line-height: 11px; cursor: pointer; }
-  .team .rest .m.off { background: var(--panel); color: var(--sub); border-color: var(--line); opacity: 0; }
-  .team .rest .p:hover .m.off { opacity: 1; }
+                   border: 1px solid var(--accent); border-radius: 4px; padding: 0 2px; line-height: 11px; pointer-events: none; }
   .team .pick .m { position: absolute; right: -3px; bottom: -3px; font-size: 9px; font-weight: 800; color: #fff; background: var(--accent);
-                   border: 1px solid var(--accent); border-radius: 4px; padding: 0 3px; line-height: 12px; cursor: pointer; }
-  .team .pick .m.off { background: var(--panel); color: var(--sub); border-color: var(--line); opacity: 0; }
-  .team .pick .p:hover .m.off { opacity: 1; }  /* メガシンカしていないときは、マウスを乗せたときだけ出す */
-  .team .pick .m:hover { filter: brightness(1.15); }
+                   border: 1px solid var(--accent); border-radius: 4px; padding: 0 3px; line-height: 12px; pointer-events: none; }
   .team .rest { display: flex; gap: 0; }
   .team [data-toggle] { cursor: pointer; border-radius: 6px; }
   .team [data-toggle]:hover { background: var(--bar-bg); }
@@ -145,7 +140,7 @@
       <p class="hint">選出画面から結果画面（WIN / LOSE）まで自動で記録。集計は勝敗の分かっている対戦だけ（結果不明は一覧の勝敗のボタンで付け直せます）。</p>
     </section>
     <section class="panel a-list">
-      <h2>対戦一覧 <span class="hint" title="枠で囲んだのが選出（対戦に出てきた）ポケモン、薄い画像が選出しなかったポケモン。画像を押すと選出に入れる / 外すを直せます（4 匹まで）。「M」はメガシンカ（ポケモンにマウスを乗せると出る「M」を押すとメガシンカの付け直し。選出とは別に記録）。シャリタツのように姿の違うポケモンは、左上の「⇄」で姿を切り替え。。勝敗のボタンで 勝ち → 負け → 結果不明 と切り替わります">ⓘ</span></h2>
+      <h2>対戦一覧 <span class="hint" title="枠で囲んだのが選出（対戦に出てきた）ポケモン、薄い画像が選出しなかったポケモン。画像を押すと選出に入れる / 外すを直せます（4 匹まで）。「M」はメガシンカ。ポケモンにマウスを乗せると出る左上の「⇄」で、姿（シャリタツ等のフォルム・メガシンカ）を切り替え（メガシンカは選出とは別に記録）。。勝敗のボタンで 勝ち → 負け → 結果不明 と切り替わります">ⓘ</span></h2>
       <div class="scroll" id="battles"></div>
     </section>
     <section class="panel a-opp">
@@ -230,22 +225,19 @@
     const team = (r, side, lab, members, seen, mega) => {
       const picked = seen.map((k) => members.find((m) => m.key === k) || { key: k, display: k, sprite: null }).filter((m) => m.sprite);
       const rest = members.filter((m) => !seen.includes(m.key));
-      // メガシンカしたポケモンは、メガシンカ後の姿の画像にする。メガシンカできるポケモンには「M」の切り替え
-      const megaBtn = (m, on) => m.megas && m.megas.length
-        ? `<span class="m${on ? "" : " off"}" data-mega="${r.id}" data-side="${side}" data-key="${esc(m.key)}"
-             title="${on ? esc(mega.display) + "（押すと切り替え）" : "押すとメガシンカしたことにする"}">${on && /-(X|Y|Z)$/.test(mega.form || "") ? "M" + mega.form.slice(-1) : "M"}</span>` : "";
-      // 姿の違うフォルムがあるポケモン (シャリタツ等) には「⇄」(押すと次の姿に)
-      const formBtn = (m) => m.forms && m.forms.length > 1
-        ? `<span class="f" data-form="${r.id}" data-side="${side}" data-key="${esc(m.key)}" title="${esc(m.display)}（押すと次の姿に切り替え）">⇄</span>` : "";
-      const pick = picked.length ? picked.map((m) => mega && mega.key === m.key
-          ? `<span class="p" ${toggleAttr(r, side, m.key, true)}>${img(mega)}${megaBtn(m, true)}${formBtn(m)}</span>`
-          : `<span class="p" ${toggleAttr(r, side, m.key, true)}>${img(m)}${megaBtn(m, false)}${formBtn(m)}</span>`).join("")
-        : '<span class="none">選出不明</span>';
-      // 選出しなかったポケモンにも「M」(メガシンカの記録は選出とは別)
+      // 姿の候補: フォルム (シャリタツ等) とメガシンカ後の姿を順に並べたもの [[フォルム, メガシンカ後 or null], ...]
+      const states = (m) => (m.forms && m.forms.length > 1 ? m.forms : [m])
+        .flatMap((f) => [[f.key, null], ...(f.megas || []).map((g) => [f.key, g.key])]);
+      // 「⇄」: 押すと次の姿に (通常 → メガシンカ → 次のフォルム → …)。「M」はメガシンカしている印
+      const switchBtn = (m) => states(m).length > 1
+        ? `<span class="f" data-form="${r.id}" data-side="${side}" data-key="${esc(m.key)}" title="押すと次の姿に切り替え">⇄</span>` : "";
+      const megaMark = () => `<span class="m" title="${esc(mega.display)}">${/-(X|Y|Z)$/.test(mega.form || "") ? "M" + mega.form.slice(-1) : "M"}</span>`;
+      const face = (m, on) => mega && mega.key === m.key
+        ? `<span class="${on ? "p" : "q p"}" ${toggleAttr(r, side, m.key, on)}>${img(mega)}${megaMark()}${switchBtn(m)}</span>`
+        : `<span class="${on ? "p" : "q p"}" ${toggleAttr(r, side, m.key, on)}>${img(m)}${switchBtn(m)}</span>`;
+      const pick = picked.length ? picked.map((m) => face(m, true)).join("") : '<span class="none">選出不明</span>';
       return `<div class="team ${side}"><span class="lab">${lab}</span><span class="pick">${pick}</span><span class="rest">${
-        rest.map((m) => mega && mega.key === m.key
-          ? `<span class="q p" ${toggleAttr(r, side, m.key, false)}>${img(mega)}${megaBtn(m, true)}${formBtn(m)}</span>`
-          : `<span class="q p" ${toggleAttr(r, side, m.key, false)}>${img(m)}${megaBtn(m, false)}${formBtn(m)}</span>`).join("")}</span></div>`;
+        rest.map((m) => face(m, false)).join("")}</span></div>`;
     };
     const resLabel = { win: "勝ち", lose: "負け" };
     $("battles").innerHTML = data.records.length ? data.records.map((r) => {
@@ -261,24 +253,20 @@
 
   $("battles").addEventListener("click", async (e) => {
     const fm = e.target.closest("[data-form]");
-    if (fm) {  // 姿の修正: 次の姿に
+    if (fm) {  // 姿の修正: 次の姿に (フォルム・メガシンカ)
       const rec = data.records.find((r) => r.id === fm.dataset.form); if (!rec) return;
-      const side = fm.dataset.side, member = rec[side].find((m) => m.key === fm.dataset.key);
-      const forms = (member && member.forms || []).map((f) => f.key);
-      const next = forms[(forms.indexOf(fm.dataset.key) + 1) % forms.length];
-      if (next && next !== fm.dataset.key) await post("/api/history/edit", { id: rec.id, form: { side, from: fm.dataset.key, to: next } });
-      load();
-      return;
-    }
-    const mg = e.target.closest("[data-mega]");
-    if (mg) {  // メガシンカの修正: なし → (X → Y →) なし
-      const rec = data.records.find((r) => r.id === mg.dataset.mega); if (!rec) return;
-      const side = mg.dataset.side, member = rec[side].find((m) => m.key === mg.dataset.key);
-      const forms = (member && member.megas || []).map((f) => f.key);
+      const side = fm.dataset.side, member = rec[side].find((m) => m.key === fm.dataset.key); if (!member) return;
+      const list = (member.forms && member.forms.length > 1 ? member.forms : [member])
+        .flatMap((f) => [[f.key, null], ...(f.megas || []).map((g) => [f.key, g.key])]);
       const cur = rec.mega_view && rec.mega_view[side];
-      const now = cur && cur.key === mg.dataset.key ? forms.indexOf(cur.form) : -1;
-      const next = now + 1 < forms.length ? forms[now + 1] : null;
-      await post("/api/history/edit", { id: rec.id, mega: { side, form: next } });
+      const curMega = cur && cur.key === member.key ? cur.form : null;
+      const i = list.findIndex(([k, g]) => k === member.key && g === curMega);
+      const [nk, ng] = list[(i + 1) % list.length];
+      const body = { id: rec.id };
+      if (nk !== member.key) body.form = { side, from: member.key, to: nk };
+      if (ng) body.mega = { side, form: ng };                 // メガシンカに (同じ側の他のメガシンカとは入れ替え)
+      else if (curMega) body.mega = { side, form: null };     // メガシンカをやめる
+      if (body.form || body.mega) await post("/api/history/edit", body);
       load();
       return;
     }
