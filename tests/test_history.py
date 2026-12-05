@@ -206,7 +206,21 @@ class TestComboOrder(unittest.TestCase):
         recs = [{"id": "a", "started_at": "2026-12-05T20:00:00+09:00", "me": party, "opp": [], "result": "win",
                  "seen": {"me": ["Tatsugiri", "Sylveon", "Dondozo", "Kingambit"], "opp": []}}]
         combo = summarize(recs, u)["my_combos"][0]
-        self.assertEqual([m["key"] for m in combo["members"]], ["Dondozo", "Kingambit", "Sylveon", "Tatsugiri"])
+        # 先発 (最初に出てきた 2 匹) と後ろ、それぞれパーティの順
+        self.assertEqual([m["key"] for m in combo["lead"]], ["Sylveon", "Tatsugiri"])
+        self.assertEqual([m["key"] for m in combo["back"]], ["Dondozo", "Kingambit"])
+
+    def test_same_four_different_leads_are_separate(self):
+        u = usage()
+        party = ["Dondozo", "Kingambit", "Sylveon", "Tatsugiri"]
+        mk = lambda i, seen, res: {"id": str(i), "started_at": "2026-12-05T20:00:00+09:00", "me": party, "opp": [],
+                                   "result": res, "seen": {"me": seen, "opp": []}}
+        recs = [mk(1, ["Tatsugiri", "Dondozo", "Sylveon", "Kingambit"], "win"),
+                mk(2, ["Dondozo", "Tatsugiri", "Kingambit", "Sylveon"], "win"),   # 先発の左右・後ろの順が違うだけ → 同じ
+                mk(3, ["Sylveon", "Kingambit", "Tatsugiri", "Dondozo"], "lose")]  # 先発が違う → 別
+        combos = summarize(recs, u)["my_combos"]
+        self.assertEqual([(c["battles"], [m["key"] for m in c["lead"]]) for c in combos],
+                         [(2, ["Dondozo", "Tatsugiri"]), (1, ["Kingambit", "Sylveon"])])
 
 
 class TestSeasonFilter(unittest.TestCase):

@@ -82,6 +82,8 @@
   .day .track .w { background: var(--win); } .day .track .l { background: var(--lose); opacity: 0.75; }
   .combo { display: inline-flex; gap: 0; }
   .combo img { width: 30px; height: 30px; object-fit: contain; }
+  .combo { align-items: center; }
+  .combo .gap { width: 1px; align-self: stretch; margin: 3px 5px; background: var(--line); }
   .battle { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 4px 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
   .battle .meta { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
   .battle .teams { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -156,7 +158,7 @@
       <div class="scroll" id="mega"></div>
     </section>
     <section class="panel a-combo">
-      <h2>自分の選出（出したポケモンの組み合わせ）</h2>
+      <h2>自分の選出（先発 ｜ 後ろ）</h2>
       <div class="scroll"><table id="combos"></table></div>
     </section>
     <section class="panel a-daily">
@@ -214,7 +216,7 @@
       ["win_rate_picked", "勝率", (r) => rateCell(r.win_rate_picked)]]);
     $("combos").innerHTML = s.my_combos.length
       ? `<tr><th>組み合わせ</th><th>回数</th><th>勝率</th></tr>` + s.my_combos.map((c) =>
-          `<tr><td><span class="combo">${c.members.map((m) => img(m)).join("")}</span></td><td>${c.battles}</td><td>${rateCell(c.rate)}</td></tr>`).join("")
+          `<tr><td><span class="combo">${c.lead.map((m) => img(m)).join("")}${c.back.length ? '<span class="gap" title="左が先発、右が後ろ"></span>' : ""}${c.back.map((m) => img(m)).join("")}</span></td><td>${c.battles}</td><td>${rateCell(c.rate)}</td></tr>`).join("")
       : `<tr><td class="empty">まだ記録がありません</td></tr>`;
     const megaRows = (rows) => rows.length ? rows.map((m) => `<tr><td><span class="poke">${img(m)}<span title="${esc(m.display)}">${esc(m.display)}</span></span></td><td>${m.battles} 回</td><td>${rateCell(m.rate)}</td></tr>`).join("")
       : `<tr><td class="empty">なし</td></tr>`;

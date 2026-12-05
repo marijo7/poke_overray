@@ -250,11 +250,12 @@ def summarize(records, usage):
     out["opp_pokemon"] = pokemon_table("opp")
     out["my_pokemon"] = pokemon_table("me")
     # 自分の選出 (対戦に出したポケモンの組み合わせ)
+    # 先発 (最初に出てきた 2 匹) と後ろ (その後に出てきたポケモン) ごと。同じ 4 匹でも先発が違えば別に数える
     combos = defaultdict(list)
     for r in done:
-        seen = sorted(set(r["seen"].get("me") or []))
+        seen = list(dict.fromkeys(r["seen"].get("me") or []))
         if len(seen) >= 2:
-            combos[tuple(seen)].append(r)
+            combos[(tuple(sorted(seen[:2])), tuple(sorted(seen[2:])))].append(r)
     def party_order(ks, rs):
         """組み合わせの並び: 対戦一覧と同じく、パーティ (選出画面) の順 (いちばん新しい対戦のパーティで)"""
         party = rs[-1].get("me") or []
@@ -267,10 +268,13 @@ def summarize(records, usage):
             return species.index(sp) if sp in species else len(party)
         return sorted(ks, key=pos)
 
+    def brief(k):
+        info = resolve(k, usage) or {}
+        return {"key": k, "display": info.get("display") or k, "sprite": info.get("sprite")}
+
     out["my_combos"] = sorted(
-        ({"members": [{"key": k, "display": (resolve(k, usage) or {}).get("display") or k,
-                       "sprite": (resolve(k, usage) or {}).get("sprite")} for k in party_order(ks, rs)],
-          "battles": len(rs), "wins": win(rs), "rate": rate(win(rs), len(rs))} for ks, rs in combos.items()),
+        ({"lead": [brief(k) for k in party_order(lead, rs)], "back": [brief(k) for k in party_order(back, rs)],
+          "battles": len(rs), "wins": win(rs), "rate": rate(win(rs), len(rs))} for (lead, back), rs in combos.items()),
         key=lambda x: -x["battles"])[:15]
     # メガシンカ (メガシンカ後の姿で表示)
     mega = {}
