@@ -321,7 +321,7 @@
   function renderSeasons(list, chosen) {
     const sel = $("season");
     sel.innerHTML = '<option value="">シーズン</option>' + list.map((x) =>
-      `<option value="${esc(x.name)}">${esc(seasonLabel(x.name))}${x.current ? "（今）" : ""}  ${md(x.start)}〜${md(x.end)}</option>`).join("");
+      `<option value="${esc(x.name)}">${esc(seasonLabel(x.name))}  ${md(x.start)}〜${md(x.end)}</option>`).join("");
     sel.value = chosen || "";
     sel.classList.toggle("on", !!chosen);
   }
