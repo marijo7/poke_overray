@@ -158,7 +158,7 @@
       <div class="scroll" id="mega"></div>
     </section>
     <section class="panel a-combo">
-      <h2>自分の選出（先発 ｜ 後ろ）</h2>
+      <h2>自分の選出（先発 ｜ 後発）</h2>
       <div class="scroll"><table id="combos"></table></div>
     </section>
     <section class="panel a-daily">
@@ -216,7 +216,7 @@
       ["win_rate_picked", "勝率", (r) => rateCell(r.win_rate_picked)]]);
     $("combos").innerHTML = s.my_combos.length
       ? `<tr><th>組み合わせ</th><th>回数</th><th>勝率</th></tr>` + s.my_combos.map((c) =>
-          `<tr><td><span class="combo">${c.lead.map((m) => img(m)).join("")}${c.back.length ? '<span class="gap" title="左が先発、右が後ろ"></span>' : ""}${c.back.map((m) => img(m)).join("")}</span></td><td>${c.battles}</td><td>${rateCell(c.rate)}</td></tr>`).join("")
+          `<tr><td><span class="combo">${c.lead.map((m) => img(m)).join("")}${c.back.length ? '<span class="gap" title="左が先発、右が後発"></span>' : ""}${c.back.map((m) => img(m)).join("")}</span></td><td>${c.battles}</td><td>${rateCell(c.rate)}</td></tr>`).join("")
       : `<tr><td class="empty">まだ記録がありません</td></tr>`;
     const megaRows = (rows) => rows.length ? rows.map((m) => `<tr><td><span class="poke">${img(m)}<span title="${esc(m.display)}">${esc(m.display)}</span></span></td><td>${m.battles} 回</td><td>${rateCell(m.rate)}</td></tr>`).join("")
       : `<tr><td class="empty">なし</td></tr>`;
@@ -242,7 +242,7 @@
       const face = (m, on) => mega && mega.key === m.key
         ? `<span class="${on ? "p" : "q p"}" ${toggleAttr(r, side, m.key, on)}>${img(mega)}${switchBtn(m)}</span>`
         : `<span class="${on ? "p" : "q p"}" ${toggleAttr(r, side, m.key, on)}>${img(m)}${switchBtn(m)}</span>`;
-      // 先発 (先に出てきた 2 匹) と後ろの間に少し隙間を空ける
+      // 先発 (先に出てきた 2 匹) と後発の間に少し隙間を空ける
       const pick = picked.length ? picked.map((m, i) => (i === 2 ? '<span class="gap" title="ここまでが先発"></span>' : "") + face(m, true)).join("")
         : '<span class="none">選出不明</span>';
       return `<div class="team ${side}"><span class="lab">${lab}</span><span class="pick">${pick}</span><span class="rest">${

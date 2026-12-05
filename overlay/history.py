@@ -250,7 +250,7 @@ def summarize(records, usage):
     out["opp_pokemon"] = pokemon_table("opp")
     out["my_pokemon"] = pokemon_table("me")
     # 自分の選出 (対戦に出したポケモンの組み合わせ)
-    # 先発 (最初に出てきた 2 匹) と後ろ (その後に出てきたポケモン) ごと。同じ 4 匹でも先発が違えば別に数える
+    # 先発 (最初に出てきた 2 匹) と後発 (その後に出てきたポケモン) ごと。同じ 4 匹でも先発が違えば別に数える
     combos = defaultdict(list)
     for r in done:
         seen = list(dict.fromkeys(r["seen"].get("me") or []))
