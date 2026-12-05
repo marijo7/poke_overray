@@ -140,8 +140,13 @@ def make_handler(app: App):
                 days = int(q.get("days", ["0"])[0] or 0) or None
                 hist = app.state.history
                 recs = hist.list(days) if hist else []
-                dec = lambda k: {"key": k, "display": (resolve(k, app.usage) or {}).get("display") or k,
-                                 "sprite": (resolve(k, app.usage) or {}).get("sprite")}
+                from .names import mega_forms_of
+
+                def dec(k):  # パーティのポケモン: 名前・画像と、メガシンカできるならメガシンカ後の姿の一覧
+                    info = resolve(k, app.usage) or {}
+                    megas = [{"key": f, "display": (resolve(f, app.usage) or {}).get("display") or f,
+                              "sprite": (resolve(f, app.usage) or {}).get("sprite")} for f in mega_forms_of(k)]
+                    return {"key": k, "display": info.get("display") or k, "sprite": info.get("sprite"), "megas": megas}
                 from .history import mega_form_of
 
                 def mega_info(r):  # メガシンカしたポケモン: {side: {key: メガシンカ前, sprite/display: メガシンカ後}}
@@ -150,7 +155,8 @@ def make_handler(app: App):
                         base = (r.get("mega") or {}).get(side)
                         if base:
                             info = resolve(mega_form_of(r, side, app.usage) or base, app.usage) or {}
-                            out_[side] = {"key": base, "display": info.get("display") or base, "sprite": info.get("sprite")}
+                            out_[side] = {"key": base, "form": info.get("key"), "display": info.get("display") or base,
+                                          "sprite": info.get("sprite")}
                     return out_
 
                 out = [dict(r, me=[dec(k) for k in r["me"]], opp=[dec(k) for k in r["opp"]],
@@ -323,7 +329,7 @@ def make_handler(app: App):
                          layout_label=PRESETS.get(app.cfg.get("layout"), {}).get("label", ""))
                 return self._json(r)
             if path == "/api/history/edit":  # 勝敗の付け直し {id, result: win/lose/null} / メモ {id, note}
-                fields = {k: body[k] for k in ("result", "note", "seen") if k in body}
+                fields = {k: body[k] for k in ("result", "note", "seen", "mega") if k in body}
                 try:
                     ok = app.state.history is not None and app.state.history.edit(str(body.get("id", "")), **fields)
                 except OSError as e:

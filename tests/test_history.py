@@ -161,3 +161,22 @@ class TestEditSeen(unittest.TestCase):
         self.assertIsNone(r["mega"]["me"])  # 選出から外したポケモンのメガシンカは取り消す
         h.edit(rid, seen={"me": ["Garchomp", "Lucario", "Armarouge", "Rillaboom", "Sneasler"]})
         self.assertEqual(len(h.list()[0]["seen"]["me"]), 4)  # 4 匹まで
+
+
+class TestEditMega(unittest.TestCase):
+    def test_edit_mega(self):
+        h = History(Path(tempfile.mkdtemp()) / "h.json")
+        rec = h.start("switch")
+        rec.update(me=["Charizard", "Garchomp", "Lucario"], opp=["Heatran"])
+        rec["seen"]["me"] = ["Garchomp"]
+        rid = rec["id"]
+        h.edit(rid, mega={"side": "me", "form": "Charizard-Mega-Y"})
+        r = h.list()[0]
+        self.assertEqual((r["mega"]["me"], r["mega_form"]["me"]), ("Charizard", "Charizard-Mega-Y"))
+        self.assertIn("Charizard", r["seen"]["me"])  # メガシンカしたなら選出している
+        h.edit(rid, mega={"side": "me", "form": "Garchomp-Mega"})  # 1 人 1 匹なので入れ替え
+        self.assertEqual(h.list()[0]["mega"]["me"], "Garchomp")
+        h.edit(rid, mega={"side": "me", "form": "Heatran-Mega"})  # 自分のパーティにいないので無視
+        self.assertEqual(h.list()[0]["mega"]["me"], "Garchomp")
+        h.edit(rid, mega={"side": "me", "form": None})
+        self.assertIsNone(h.list()[0]["mega"]["me"])

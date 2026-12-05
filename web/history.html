@@ -96,8 +96,11 @@
   .team.opp .pick { border-color: color-mix(in srgb, var(--lose) 55%, transparent); }
   .team .pick .p { position: relative; }
   .team .pick img { width: 34px; height: 34px; object-fit: contain; display: block; }
-  .team .pick .m { position: absolute; right: -2px; bottom: -2px; font-size: 9px; font-weight: 800; color: #fff; background: var(--accent);
-                   border-radius: 4px; padding: 0 3px; line-height: 13px; }
+  .team .pick .m { position: absolute; right: -3px; bottom: -3px; font-size: 9px; font-weight: 800; color: #fff; background: var(--accent);
+                   border: 1px solid var(--accent); border-radius: 4px; padding: 0 3px; line-height: 12px; cursor: pointer; }
+  .team .pick .m.off { background: var(--panel); color: var(--sub); border-color: var(--line); opacity: 0; }
+  .team .pick .p:hover .m.off { opacity: 1; }  /* メガシンカしていないときは、マウスを乗せたときだけ出す */
+  .team .pick .m:hover { filter: brightness(1.15); }
   .team .rest { display: flex; gap: 0; }
   .team [data-toggle] { cursor: pointer; border-radius: 6px; }
   .team [data-toggle]:hover { background: var(--bar-bg); }
@@ -133,7 +136,7 @@
       <p class="hint">選出画面から結果画面（WIN / LOSE）まで自動で記録。集計は勝敗の分かっている対戦だけ（結果不明は一覧の勝敗のボタンで付け直せます）。</p>
     </section>
     <section class="panel a-list">
-      <h2>対戦一覧 <span class="hint" title="枠で囲んだのが選出（対戦に出てきた）ポケモン、薄い画像が選出しなかったポケモン。画像を押すと選出に入れる / 外すを直せます（4 匹まで）。「M」はメガシンカ。勝敗のボタンで 勝ち → 負け → 結果不明 と切り替わります">ⓘ</span></h2>
+      <h2>対戦一覧 <span class="hint" title="枠で囲んだのが選出（対戦に出てきた）ポケモン、薄い画像が選出しなかったポケモン。画像を押すと選出に入れる / 外すを直せます（4 匹まで）。「M」はメガシンカ（選出したポケモンにマウスを乗せると出る「M」を押すとメガシンカの付け直し）。勝敗のボタンで 勝ち → 負け → 結果不明 と切り替わります">ⓘ</span></h2>
       <div class="scroll" id="battles"></div>
     </section>
     <section class="panel a-opp">
@@ -218,10 +221,13 @@
     const team = (r, side, lab, members, seen, mega) => {
       const picked = seen.map((k) => members.find((m) => m.key === k) || { key: k, display: k, sprite: null }).filter((m) => m.sprite);
       const rest = members.filter((m) => !seen.includes(m.key));
-      // メガシンカしたポケモンは、メガシンカ後の姿の画像にする
+      // メガシンカしたポケモンは、メガシンカ後の姿の画像にする。メガシンカできるポケモンには「M」の切り替え
+      const megaBtn = (m, on) => m.megas && m.megas.length
+        ? `<span class="m${on ? "" : " off"}" data-mega="${r.id}" data-side="${side}" data-key="${esc(m.key)}"
+             title="${on ? esc(mega.display) + "（押すと切り替え）" : "押すとメガシンカしたことにする"}">${on && /-(X|Y|Z)$/.test(mega.form || "") ? "M" + mega.form.slice(-1) : "M"}</span>` : "";
       const pick = picked.length ? picked.map((m) => mega && mega.key === m.key
-          ? `<span class="p" ${toggleAttr(r, side, m.key, true)}>${img(mega)}<span class="m">M</span></span>`
-          : `<span class="p" ${toggleAttr(r, side, m.key, true)}>${img(m)}</span>`).join("")
+          ? `<span class="p" ${toggleAttr(r, side, m.key, true)}>${img(mega)}${megaBtn(m, true)}</span>`
+          : `<span class="p" ${toggleAttr(r, side, m.key, true)}>${img(m)}${megaBtn(m, false)}</span>`).join("")
         : '<span class="none">選出不明</span>';
       return `<div class="team ${side}"><span class="lab">${lab}</span><span class="pick">${pick}</span><span class="rest">${
         rest.map((m) => `<span class="q" ${toggleAttr(r, side, m.key, false)}>${img(m)}</span>`).join("")}</span></div>`;
@@ -239,6 +245,18 @@
   }
 
   $("battles").addEventListener("click", async (e) => {
+    const mg = e.target.closest("[data-mega]");
+    if (mg) {  // メガシンカの修正: なし → (X → Y →) なし
+      const rec = data.records.find((r) => r.id === mg.dataset.mega); if (!rec) return;
+      const side = mg.dataset.side, member = rec[side].find((m) => m.key === mg.dataset.key);
+      const forms = (member && member.megas || []).map((f) => f.key);
+      const cur = rec.mega_view && rec.mega_view[side];
+      const now = cur && cur.key === mg.dataset.key ? forms.indexOf(cur.form) : -1;
+      const next = now + 1 < forms.length ? forms[now + 1] : null;
+      await post("/api/history/edit", { id: rec.id, mega: { side, form: next } });
+      load();
+      return;
+    }
     const t = e.target.closest("[data-toggle]");
     if (t) {  // 選出の修正
       const rec = data.records.find((r) => r.id === t.dataset.toggle); if (!rec) return;

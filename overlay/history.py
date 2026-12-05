@@ -13,7 +13,7 @@ import uuid
 from collections import defaultdict
 from pathlib import Path
 
-from .names import is_mega, mega_forms, resolve
+from .names import is_mega, mega_forms, mega_forms_of, resolve
 
 HISTORY_PATH = Path(__file__).resolve().parent.parent / "data" / "history.json"
 
@@ -135,6 +135,20 @@ class History:
                     if (rec.get("mega") or {}).get(side) and rec["mega"][side] not in keys:
                         rec["mega"][side] = None  # 選出から外したポケモンのメガシンカは取り消す
                         rec.setdefault("mega_form", {})[side] = None
+            if "mega" in fields:  # メガシンカの修正: {"side": "me"/"opp", "form": メガシンカ後の姿 or null}
+                m = fields["mega"] or {}
+                side, form = m.get("side"), m.get("form")
+                if side in ("me", "opp"):
+                    rec.setdefault("mega", {"me": None, "opp": None})
+                    rec.setdefault("mega_form", {"me": None, "opp": None})
+                    if not form:
+                        rec["mega"][side] = rec["mega_form"][side] = None
+                    else:
+                        base = next((k for k in rec.get(side) or [] if str(form) in mega_forms_of(k)), None)
+                        if base:  # パーティにいるポケモンのメガシンカだけ (1 人 1 匹なので入れ替え)
+                            rec["mega"][side], rec["mega_form"][side] = base, str(form)
+                            if base not in rec["seen"][side] and len(rec["seen"][side]) < self.MAX_PICK:
+                                rec["seen"][side].append(base)  # メガシンカしたなら選出している
             if "note" in fields:  # 対戦ごとの短いメモ
                 note = " ".join(str(fields["note"] or "").split())[:200]
                 if note:
