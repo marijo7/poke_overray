@@ -658,7 +658,9 @@ class Recognizer(threading.Thread):
                         self.state.add_unknown_nick(text, "me", cands)
                         continue
                 if sp:
-                    sp = self.remembered_form(with_gender(sp, sp, g, self.state.usage), cfg)
+                    icon = (crop_with_margin(frame, _lerp(pv["my_icon_first"], pv["my_icon_last"], i, n))[0]
+                            if pv.get("my_icon_first") else None)
+                    sp = self.remembered_form(with_gender(sp, sp, g, self.state.usage), cfg, icon)
                     self.preview_my_score[i] = score
                 self.preview_my[i] = sp
             mine = [m for m in self.preview_my if m]
@@ -668,10 +670,19 @@ class Recognizer(threading.Thread):
                 cfg["my_party"] = mine
                 save_config(cfg)
 
-    def remembered_form(self, key, cfg):
-        """自分のポケモンの姿: 対戦の履歴で直して覚えた姿があればそれ (シャリタツの色違いなど、絵で決まらないもの)"""
+    def remembered_form(self, key, cfg, icon=None):
+        """自分のポケモンの姿 (シャリタツ等)。
+        1. 選出画面の絵が、Champions の画像 (通常色) のどれかとはっきり一致すればその姿 (姿を替えたときも分かる)
+        2. はっきりしなければ (色違いなど)、対戦の履歴で直して覚えた姿
+        3. どちらも無ければそのまま"""
         sp = (resolve(key, self.state.usage) or {}).get("species")
-        return (cfg.get("my_forms") or {}).get(sp) or key
+        remembered = (cfg.get("my_forms") or {}).get(sp)
+        if icon is not None:
+            # 実測: 通常色は 1 位 0.8 前後・2 位と 0.13 以上の差、色違いは 0.33 前後でほぼ横並び
+            decided = self.form_by_image(icon, key, min_score=0.5, margin=0.08)
+            if decided:
+                return decided
+        return remembered or key
 
     def my_icon_guess(self, frame, pv, i, n):
         """選出画面の自分のポケモンの絵を、Champions の全ポケモンの画像と比べる (色+輪郭。色違いにも強い)。
@@ -1001,27 +1012,31 @@ class Recognizer(threading.Thread):
         r, g, b = a[..., 0], a[..., 1], a[..., 2]
         return float(((r > 200) & (g > 170) & (b < 110) & (r - b > 110)).mean()) if a.size else 0.0
 
+    def form_by_image(self, crop, key, min_score=0.0, margin=0.03):
+        """姿の違うフォルムが Champions で使えるポケモン (シャリタツ等) の姿を、絵で決める。決まらなければ None"""
+        usage = self.state.usage
+        species = (resolve(key, usage) or {}).get("species")
+        if not species or crop is None:
+            return None
+        forms = list(dict.fromkeys(k for k in usage.roster() if resolve(k, usage).get("species") == species))
+        if len(forms) < 2 or any(k.endswith(("-F", "-M")) for k in forms):
+            return None
+        avail = self.champ.available(forms)
+        if len(avail) < 2:
+            return None
+        ranked = sorted((((c + e) / 2), k) for k, c, e in self.champ.rank(crop, avail))[::-1]
+        if len(ranked) >= 2 and ranked[0][0] >= min_score and ranked[0][0] - ranked[1][0] >= margin:
+            return ranked[0][1]
+        return None
+
     def pick_form_by_image(self, crop, key):
         """姿の違うフォルムが Champions で使えるポケモン (シャリタツ等) は、絵を Champions の画像と比べてフォルムを決める。
         性別で違うもの (イエッサン等) は ♀/♂ マークで決めるので対象外。決まらなければ key のまま。"""
-        usage = self.state.usage
-        info = resolve(key, usage) or {}
-        species = info.get("species")
-        if not species or crop is None:
-            return key
-        forms = list(dict.fromkeys(k for k in usage.roster() if resolve(k, usage).get("species") == species))
-        if len(forms) < 2 or any(k.endswith(("-F", "-M")) for k in forms):
-            return key
-        avail = self.champ.available(forms)
-        if len(avail) < 2:
-            return key
-        ranked = sorted((((c + e) / 2), k) for k, c, e in self.champ.rank(crop, avail))[::-1]
-        if len(ranked) >= 2 and ranked[0][0] - ranked[1][0] >= 0.03:
-            if ranked[0][1] != info.get("key"):
-                log.info("%s の姿を絵で判定: %s (%.2f / 次点 %.2f)", species, resolve(ranked[0][1], usage)["display"],
-                         ranked[0][0], ranked[1][0])
-            return ranked[0][1]
-        return key
+        decided = self.form_by_image(crop, key)
+        if decided and decided != (resolve(key, self.state.usage) or {}).get("key"):
+            log.info("%s の姿を絵で判定: %s", resolve(key, self.state.usage).get("species"),
+                     resolve(decided, self.state.usage)["display"])
+        return decided or key
 
     def party_form(self, side, species):
         """パーティ (選出画面) の中の、この種族のポケモンの登録 (フォルム・性別つき。例: Rotom-Wash)。無ければ None"""

@@ -71,6 +71,16 @@ class TestMyPartyRead(unittest.TestCase):
         self.run_frames(rec, 1, {"layout": "switch", "my_forms": {"シャリタツ": "Tatsugiri-Stretchy"}})
         self.assertEqual(st.parties["me"][0], "Tatsugiri-Stretchy")
 
+    def test_image_beats_remembered_form(self):
+        # 絵ではっきり別の姿と分かれば (姿を替えた)、覚えた姿より絵を優先。はっきりしなければ覚えた姿
+        rec, st = self.make([["シャリタツ"], ["ヘイラッシャ"], ["ボーマンダ"], ["ニンフィア"], ["キラフロル"], ["ドドゲザン"]])
+        cfg = {"layout": "switch", "my_forms": {"シャリタツ": "Tatsugiri-Stretchy"}}
+        rec.form_by_image = lambda crop, key, **kw: "Tatsugiri-Droopy"
+        self.assertEqual(rec.remembered_form("シャリタツ", cfg, icon=object()), "Tatsugiri-Droopy")
+        rec.form_by_image = lambda crop, key, **kw: None
+        self.assertEqual(rec.remembered_form("シャリタツ", cfg, icon=object()), "Tatsugiri-Stretchy")
+        self.assertEqual(rec.remembered_form("シャリタツ", {}, icon=object()), "シャリタツ")
+
 
 class TestLearnMyForm(unittest.TestCase):
     def test_learn_from_history_edit(self):
