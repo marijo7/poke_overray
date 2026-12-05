@@ -253,7 +253,14 @@ def summarize(records, usage):
     def party_order(ks, rs):
         """組み合わせの並び: 対戦一覧と同じく、パーティ (選出画面) の順 (いちばん新しい対戦のパーティで)"""
         party = rs[-1].get("me") or []
-        return sorted(ks, key=lambda k: party.index(k) if k in party else len(party))
+        species = [(resolve(k, usage) or {}).get("species") for k in party]
+
+        def pos(k):
+            if k in party:
+                return party.index(k)
+            sp = (resolve(k, usage) or {}).get("species")  # 姿 (フォルム) だけ違うときは種族で
+            return species.index(sp) if sp in species else len(party)
+        return sorted(ks, key=pos)
 
     out["my_combos"] = sorted(
         ({"members": [{"key": k, "display": (resolve(k, usage) or {}).get("display") or k,

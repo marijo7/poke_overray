@@ -128,6 +128,7 @@
     <button data-days="1">今日</button><button data-days="7">7 日</button><button data-days="30">30 日</button><button data-days="0">すべて</button>
   </div>
   <a href="/control">設定画面へ</a>
+  <span class="hint" id="rev" style="margin:0 0 0 auto"></span>
 </header>
 <main>
   <!-- 集計: ブラウザの高さに収まるように並べる (長い表は枠の中でスクロール) -->
@@ -311,6 +312,7 @@
       data = await (await fetch(`/api/history?days=${days}`, { cache: "no-store" })).json();
       // ツールを更新したら、このページも新しいものに読み込み直す
       if (data.app_version) { if (window.__appVersion && window.__appVersion !== data.app_version) location.reload(); window.__appVersion = data.app_version; }
+      if (data.app_rev) $("rev").textContent = "版 " + data.app_rev;
       render();
     }
     catch (e) { $("kpis").textContent = "ツールが起動していません"; }
