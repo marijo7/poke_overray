@@ -95,29 +95,6 @@ def get_sprite(pid):
 WEB_VERSION = web_version()
 
 
-def app_revision() -> str:
-    """動いているツールの版 (git のコミット番号の先頭 7 文字)。git で取得していなければ空。
-    設定画面・履歴のページに表示して、更新できているか確かめられるようにする。"""
-    git = ROOT / ".git"
-    try:
-        head = (git / "HEAD").read_text(encoding="utf-8").strip()
-        if not head.startswith("ref:"):
-            return head[:7]
-        ref = head.split(" ", 1)[1]
-        p = git / ref
-        if p.exists():
-            return p.read_text(encoding="utf-8").strip()[:7]
-        for line in (git / "packed-refs").read_text(encoding="utf-8").splitlines():
-            if line.endswith(" " + ref):
-                return line[:7]
-    except OSError:
-        pass
-    return ""
-
-
-APP_REV = app_revision()
-
-
 class App:
     def __init__(self, cfg, state, usage, recognizer=None):
         self.cfg, self.state, self.usage, self.recognizer = cfg, state, usage, recognizer
@@ -199,12 +176,11 @@ def make_handler(app: App):
                        for r in reversed(recs)]
                 return self._json({"records": out, "summary": summarize(recs, app.usage),
                                    "current": recording_id(hist, app.state),
-                                   "app_version": WEB_VERSION, "app_rev": APP_REV})
+                                   "app_version": WEB_VERSION})
             if path == "/api/state":
                 snap = app.state.snapshot(app.cfg["regions"])
                 snap["display"] = app.cfg.get("display", {})
                 snap["app_version"] = WEB_VERSION
-                snap["app_rev"] = APP_REV
                 prefetch_sprites([m.get("sprite") for ms in snap["parties"].values() for m in ms]
                                  + [s.get("sprite") for s in snap["slots"]])
                 return self._json(snap)
