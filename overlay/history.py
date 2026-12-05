@@ -250,9 +250,14 @@ def summarize(records, usage):
         seen = sorted(set(r["seen"].get("me") or []))
         if len(seen) >= 2:
             combos[tuple(seen)].append(r)
+    def party_order(ks, rs):
+        """組み合わせの並び: 対戦一覧と同じく、パーティ (選出画面) の順 (いちばん新しい対戦のパーティで)"""
+        party = rs[-1].get("me") or []
+        return sorted(ks, key=lambda k: party.index(k) if k in party else len(party))
+
     out["my_combos"] = sorted(
         ({"members": [{"key": k, "display": (resolve(k, usage) or {}).get("display") or k,
-                       "sprite": (resolve(k, usage) or {}).get("sprite")} for k in ks],
+                       "sprite": (resolve(k, usage) or {}).get("sprite")} for k in party_order(ks, rs)],
           "battles": len(rs), "wins": win(rs), "rate": rate(win(rs), len(rs))} for ks, rs in combos.items()),
         key=lambda x: -x["battles"])[:15]
     # メガシンカ (メガシンカ後の姿で表示)

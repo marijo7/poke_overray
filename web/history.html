@@ -219,7 +219,7 @@
     // 画像を押すと選出に入れる / 外す (data-toggle に対戦の id・側・ポケモン)
     const toggleAttr = (r, side, key, on) => `data-toggle="${r.id}" data-side="${side}" data-key="${esc(key)}" title="${on ? "押すと選出から外す" : "押すと選出に入れる"}"`;
     const team = (r, side, lab, members, seen, mega) => {
-      const picked = seen.map((k) => members.find((m) => m.key === k) || { key: k, display: k, sprite: null }).filter((m) => m.sprite);
+      const picked = members.filter((m) => seen.includes(m.key) && m.sprite);  // パーティ (選出画面) の順。集計の「自分の選出」と同じ並び
       const rest = members.filter((m) => !seen.includes(m.key));
       // 姿の候補: フォルム (シャリタツ等) とメガシンカ後の姿を順に並べたもの [[フォルム, メガシンカ後 or null], ...]
       const states = (m) => (m.forms && m.forms.length > 1 ? m.forms : [m])

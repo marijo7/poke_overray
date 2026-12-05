@@ -196,3 +196,13 @@ class TestEditForm(unittest.TestCase):
         self.assertEqual((r["mega"]["me"], r["mega_form"]["me"]), ("Tatsugiri-Droopy", "Tatsugiri-Droopy-Mega"))
         h.edit(rec["id"], form={"side": "me", "from": "Dondozo", "to": "Heatran"})  # 別のポケモンには変えられない
         self.assertEqual(h.list()[0]["me"], ["Tatsugiri-Droopy", "Dondozo"])
+
+
+class TestComboOrder(unittest.TestCase):
+    def test_combo_in_party_order(self):
+        u = usage()
+        party = ["Dondozo", "Kingambit", "Sylveon", "Tatsugiri", "Charizard", "Garchomp"]
+        recs = [{"id": "a", "started_at": "2026-12-05T20:00:00+09:00", "me": party, "opp": [], "result": "win",
+                 "seen": {"me": ["Tatsugiri", "Sylveon", "Dondozo", "Kingambit"], "opp": []}}]
+        combo = summarize(recs, u)["my_combos"][0]
+        self.assertEqual([m["key"] for m in combo["members"]], ["Dondozo", "Kingambit", "Sylveon", "Tatsugiri"])
