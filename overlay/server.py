@@ -319,9 +319,9 @@ def make_handler(app: App):
                 r.update(regions=app.cfg["regions"], preview=app.cfg.get("preview"),
                          layout_label=PRESETS.get(app.cfg.get("layout"), {}).get("label", ""))
                 return self._json(r)
-            if path == "/api/history/edit":  # 勝敗の付け直し {id, result: win/lose/null}
-                ok = app.state.history is not None and app.state.history.edit(str(body.get("id", "")),
-                                                                               result=body.get("result"))
+            if path == "/api/history/edit":  # 勝敗の付け直し {id, result: win/lose/null} / メモ {id, note}
+                fields = {k: body[k] for k in ("result", "note") if k in body}
+                ok = app.state.history is not None and app.state.history.edit(str(body.get("id", "")), **fields)
                 return self._json({"ok": bool(ok)})
             if path == "/api/history/delete":
                 ok = app.state.history is not None and app.state.history.delete(str(body.get("id", "")))

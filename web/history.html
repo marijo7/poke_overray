@@ -101,6 +101,13 @@
   .team .rest { display: flex; gap: 0; }
   .team .rest img { width: 24px; height: 24px; object-fit: contain; opacity: 0.35; filter: grayscale(0.6); }
   .team .none { font-size: 11px; color: var(--sub); padding: 0 4px; }
+  .battle .note { grid-column: 2; }
+  .battle .note input { width: 100%; font: inherit; font-size: 12px; padding: 3px 6px; border: 1px solid transparent; border-radius: 6px;
+                        background: transparent; color: var(--fg); }
+  .battle .note input::placeholder { color: var(--sub); opacity: 0.6; }
+  .battle .note input:hover { border-color: var(--line); }
+  .battle .note input:focus { border-color: var(--accent); background: var(--bg); outline: none; }
+  .battle .note input.saved { border-color: var(--win); }
   .battle .del { border: 0; background: transparent; color: var(--sub); padding: 2px 0 0; font-size: 11px; }
   .current { font-size: 11px; color: var(--accent); margin-left: 4px; }
   .empty { color: var(--sub); padding: 12px 0; }
@@ -217,7 +224,8 @@
       return `<div class="battle"><span class="meta"><span class="when">${when}${r.id === data.current ? '<span class="current">記録中</span>' : ""}</span>
           <span class="res"><button class="${r.result || ""}" data-id="${r.id}" data-res="${r.result || ""}">${resLabel[r.result] || "結果不明"}</button>
           <button class="del" data-del="${r.id}" title="この対戦の記録を消す">削除</button></span></span>
-        <span class="teams">${team("me", "自分", r.me, r.seen.me, (r.mega_view || {}).me)}${team("opp", "相手", r.opp, r.seen.opp, (r.mega_view || {}).opp)}</span></div>`;
+        <span class="teams">${team("me", "自分", r.me, r.seen.me, (r.mega_view || {}).me)}${team("opp", "相手", r.opp, r.seen.opp, (r.mega_view || {}).opp)}</span>
+        <span class="note"><input type="text" maxlength="200" data-note="${r.id}" value="${esc(r.note || "")}" placeholder="メモ（例: 相手のトリル展開に負け）"></span></div>`;
     }).join("") : '<div class="empty">まだ記録がありません。選出画面から対戦を始めると自動で記録されます。</div>';
   }
 
@@ -232,6 +240,15 @@
     }
     load();
   });
+  async function saveNote(input) {
+    const rec = data && data.records.find((r) => r.id === input.dataset.note);
+    if (!rec || (rec.note || "") === input.value.trim()) return;
+    const r = await post("/api/history/edit", { id: input.dataset.note, note: input.value });
+    if (r.ok) { rec.note = input.value.trim(); input.classList.add("saved"); setTimeout(() => input.classList.remove("saved"), 1200); }
+  }
+  $("battles").addEventListener("focusout", (e) => { if (e.target.dataset && e.target.dataset.note) saveNote(e.target); });
+  $("battles").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.dataset.note) e.target.blur(); });
+
   $("periods").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     days = +b.dataset.days; try { localStorage.setItem("history_days", days); } catch (e) {}
@@ -244,7 +261,7 @@
     catch (e) { $("kpis").textContent = "ツールが起動していません"; }
   }
   load();
-  setInterval(load, 15000);  // 記録中の対戦も、15 秒おきに表示を新しくする
+  setInterval(() => { if (!(document.activeElement && document.activeElement.dataset && document.activeElement.dataset.note)) load(); }, 15000);  // 記録中の対戦も、15 秒おきに表示を新しくする
 </script>
 </body>
 </html>

@@ -64,6 +64,11 @@ class TestHistory(unittest.TestCase):
         rid = self.h.list()[0]["id"]
         self.assertTrue(self.h.edit(rid, result="lose"))
         self.assertEqual(self.h.list()[0]["result"], "lose")
+        self.assertTrue(self.h.edit(rid, note="  トリル  展開に\n負け "))  # 余計な空白・改行は詰める
+        self.assertEqual(self.h.list()[0]["note"], "トリル 展開に 負け")
+        self.assertEqual(self.h.list()[0]["result"], "lose")  # メモだけ変えても勝敗はそのまま
+        self.h.edit(rid, note="")
+        self.assertNotIn("note", self.h.list()[0])
         self.assertTrue(self.h.delete(rid))
         self.assertEqual(self.h.list(), [])
 

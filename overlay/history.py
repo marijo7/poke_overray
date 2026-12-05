@@ -122,6 +122,12 @@ class History:
                 return False
             if "result" in fields:
                 rec["result"] = fields["result"] if fields["result"] in ("win", "lose") else None
+            if "note" in fields:  # 対戦ごとの短いメモ
+                note = " ".join(str(fields["note"] or "").split())[:200]
+                if note:
+                    rec["note"] = note
+                else:
+                    rec.pop("note", None)
             self._save()
             return True
 
