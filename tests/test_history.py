@@ -78,6 +78,23 @@ class TestHistory(unittest.TestCase):
         self.assertEqual(rec["opp"], ["Charizard", "Kingambit", "Heatran"])
         self.assertEqual(rec["seen"]["opp"], ["Heatran", "Charizard"])
 
+    def test_tatsugiri_forms_counted_together(self):
+        # シャリタツの姿 (見た目だけの違い) は集計ではまとめる。一覧の姿を直しても数は減らない
+        me = ["Tatsugiri", "Dondozo", "Garchomp", "Lucario"]
+        self.play(me, ["Heatran"], ["Tatsugiri", "Dondozo"], ["Heatran"], "win")
+        self.play(me, ["Heatran"], ["Tatsugiri", "Dondozo"], ["Heatran"], "lose")
+        rid = self.h.list()[1]["id"]
+        self.h.edit(rid, form={"side": "me", "from": "Tatsugiri", "to": "Tatsugiri-Droopy"},
+                    mega={"side": "me", "form": "Tatsugiri-Droopy-Mega"})
+        s = summarize(self.h.list(), self.u)
+        rows = [r for r in s["my_pokemon"] if r["key"].startswith("Tatsugiri")]
+        self.assertEqual([(r["key"], r["in_party"], r["picked"]) for r in rows], [("Tatsugiri", 2, 2)])
+        self.assertEqual(rows[0]["display"], "シャリタツ")
+        self.assertEqual(len(s["my_combos"]), 1)
+        self.assertEqual(s["my_combos"][0]["battles"], 2)
+        self.assertEqual([r["key"] for r in s["mega"]["me"]], ["Tatsugiri-Mega"])
+        self.assertEqual(s["mega"]["me"][0]["display"], "メガシャリタツ")
+
     def test_edit_and_delete(self):
         self.play(["Garchomp"], ["Heatran"], ["Garchomp"], ["Heatran"], None)
         rid = self.h.list()[0]["id"]

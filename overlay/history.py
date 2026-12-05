@@ -251,6 +251,17 @@ class History:
         return recs
 
 
+LOOK_ONLY_FORMS = ("Tatsugiri",)  # 姿 (見た目) だけ違い、強さ・特性は同じ → 集計ではまとめて数える
+
+
+def _summary_key(k):
+    """集計用: 見た目だけ違う姿 (シャリタツのそった・たれた・のびたすがた) を 1 つにまとめる"""
+    for base in LOOK_ONLY_FORMS:
+        if k == base or k.startswith(base + "-"):
+            return base + ("-Mega" if is_mega(k) else "")
+    return k
+
+
 def summarize(records, usage):
     """集計: 全体・日ごと・相手のポケモン別・自分のポケモン別・自分の選出の組み合わせ・メガシンカ"""
     done = [r for r in records if r.get("result") in ("win", "lose")]
@@ -271,13 +282,13 @@ def summarize(records, usage):
     def pokemon_table(side, top=None):
         in_party, picked = defaultdict(list), defaultdict(list)
         for r in done:
-            for k in set(r.get(side) or []):
+            for k in {_summary_key(k) for k in r.get(side) or []}:
                 in_party[k].append(r)
-            for k in set(r["seen"].get(side) or []):
+            for k in {_summary_key(k) for k in r["seen"].get(side) or []}:
                 picked[k].append(r)
         rows = []
         for k in set(in_party) | set(picked):
-            info = resolve(k, usage) or {}
+            info = _brief_info(k, in_party.get(k) or picked.get(k), side, usage)
             p, s = in_party.get(k, []), picked.get(k, [])
             rows.append({"key": k, "display": info.get("display") or k, "sprite": info.get("sprite"),
                          "in_party": len(p), "party_rate": rate(len(p), len(done)),
@@ -292,7 +303,7 @@ def summarize(records, usage):
     # 先発 (最初に出てきた 2 匹) と後発 (その後に出てきたポケモン) ごと。同じ 4 匹でも先発が違えば別に数える
     combos = defaultdict(list)
     for r in done:
-        seen = list(dict.fromkeys(r["seen"].get("me") or []))
+        seen = list(dict.fromkeys(_summary_key(k) for k in r["seen"].get("me") or []))
         if len(seen) >= 2:
             combos[(tuple(sorted(seen[:2])), tuple(sorted(seen[2:])))].append(r)
     def party_order(ks, rs):
@@ -308,7 +319,7 @@ def summarize(records, usage):
         return sorted(ks, key=pos)
 
     def brief(k):
-        info = resolve(k, usage) or {}
+        info = _brief_info(k, done, "me", usage)
         return {"key": k, "display": info.get("display") or k, "sprite": info.get("sprite")}
 
     out["my_combos"] = sorted(
@@ -321,15 +332,32 @@ def summarize(records, usage):
         c = defaultdict(list)  # メガシンカ後の姿ごと (メガリザードン X と Y は別に数える)
         for r in done:
             if (r.get("mega") or {}).get(side):
-                c[mega_form_of(r, side, usage) or r["mega"][side]].append(r)
+                c[_summary_key(mega_form_of(r, side, usage) or r["mega"][side])].append(r)
         rows = []
         for k, rs in c.items():
-            info = resolve(k, usage) or {}
+            info = _brief_info(k, rs, side, usage)
             rows.append({"key": k, "display": info.get("display") or k, "sprite": info.get("sprite"),
                          "battles": len(rs), "rate": rate(win(rs), len(rs))})
         mega[side] = sorted(rows, key=lambda x: -x["battles"])
     out["mega"] = mega
     return out
+
+
+def _brief_info(k, recs, side, usage):
+    """集計の行の名前・画像。まとめた姿 (シャリタツ) は、いちばん新しい対戦での姿の画像で、名前は姿をつけない"""
+    if not any(k in (b, b + "-Mega") for b in LOOK_ONLY_FORMS):
+        return resolve(k, usage) or {}
+    mega = is_mega(k)
+    actual = None
+    for r in reversed(recs or []):
+        cands = [mega_form_of(r, side, usage)] if mega else list(r.get(side) or [])
+        actual = next((x for x in cands if x and _summary_key(x) == k), None)
+        if actual:
+            break
+    info = dict(resolve(actual or k, usage) or {})
+    if info.get("display"):
+        info["display"] = re.sub(r"[（(].*?[)）]$", "", info["display"])
+    return info
 
 
 def mega_form_of(rec, side, usage):
