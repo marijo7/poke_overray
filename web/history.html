@@ -99,6 +99,9 @@
   .team .pick .m { position: absolute; right: -2px; bottom: -2px; font-size: 9px; font-weight: 800; color: #fff; background: var(--accent);
                    border-radius: 4px; padding: 0 3px; line-height: 13px; }
   .team .rest { display: flex; gap: 0; }
+  .team [data-toggle] { cursor: pointer; border-radius: 6px; }
+  .team [data-toggle]:hover { background: var(--bar-bg); }
+  .team .rest [data-toggle]:hover img { opacity: 0.8; }
   .team .rest img { width: 24px; height: 24px; object-fit: contain; opacity: 0.35; filter: grayscale(0.6); }
   .team .none { font-size: 11px; color: var(--sub); padding: 0 4px; }
   .battle .note { grid-column: 2; }
@@ -130,7 +133,7 @@
       <p class="hint">選出画面から結果画面（WIN / LOSE）まで自動で記録。集計は勝敗の分かっている対戦だけ（結果不明は一覧の勝敗のボタンで付け直せます）。</p>
     </section>
     <section class="panel a-list">
-      <h2>対戦一覧 <span class="hint" title="枠で囲んだのが選出（対戦に出てきた）ポケモン、薄い画像が選出しなかったポケモン。「M」はメガシンカ。勝敗のボタンで 勝ち → 負け → 結果不明 と切り替わります">ⓘ</span></h2>
+      <h2>対戦一覧 <span class="hint" title="枠で囲んだのが選出（対戦に出てきた）ポケモン、薄い画像が選出しなかったポケモン。画像を押すと選出に入れる / 外すを直せます（4 匹まで）。「M」はメガシンカ。勝敗のボタンで 勝ち → 負け → 結果不明 と切り替わります">ⓘ</span></h2>
       <div class="scroll" id="battles"></div>
     </section>
     <section class="panel a-opp">
@@ -210,16 +213,18 @@
       <span class="track" style="width:${d.battles / maxN * 100}%"><span class="w" style="flex:${d.wins}"></span><span class="l" style="flex:${d.battles - d.wins}"></span></span>
       <span>${d.wins}-${d.battles - d.wins}（${d.rate.toFixed(0)}%）</span></div>`).join("") : '<div class="empty">まだ記録がありません</div>';
     // 選出 (対戦に出てきた) ポケモンを前に枠で囲み、選出しなかったポケモンは後ろに小さく薄く
-    const team = (side, lab, members, seen, mega) => {
-      const keys = members.map((m) => m.key);
+    // 画像を押すと選出に入れる / 外す (data-toggle に対戦の id・側・ポケモン)
+    const toggleAttr = (r, side, key, on) => `data-toggle="${r.id}" data-side="${side}" data-key="${esc(key)}" title="${on ? "押すと選出から外す" : "押すと選出に入れる"}"`;
+    const team = (r, side, lab, members, seen, mega) => {
       const picked = seen.map((k) => members.find((m) => m.key === k) || { key: k, display: k, sprite: null }).filter((m) => m.sprite);
       const rest = members.filter((m) => !seen.includes(m.key));
       // メガシンカしたポケモンは、メガシンカ後の姿の画像にする
       const pick = picked.length ? picked.map((m) => mega && mega.key === m.key
-          ? `<span class="p">${img(mega)}<span class="m" title="${esc(mega.display)}">M</span></span>`
-          : `<span class="p">${img(m)}</span>`).join("")
+          ? `<span class="p" ${toggleAttr(r, side, m.key, true)}>${img(mega)}<span class="m">M</span></span>`
+          : `<span class="p" ${toggleAttr(r, side, m.key, true)}>${img(m)}</span>`).join("")
         : '<span class="none">選出不明</span>';
-      return `<div class="team ${side}"><span class="lab">${lab}</span><span class="pick" title="選出">${pick}</span><span class="rest" title="選出しなかった">${rest.map((m) => img(m)).join("")}</span></div>`;
+      return `<div class="team ${side}"><span class="lab">${lab}</span><span class="pick">${pick}</span><span class="rest">${
+        rest.map((m) => `<span class="q" ${toggleAttr(r, side, m.key, false)}>${img(m)}</span>`).join("")}</span></div>`;
     };
     const resLabel = { win: "勝ち", lose: "負け" };
     $("battles").innerHTML = data.records.length ? data.records.map((r) => {
@@ -228,12 +233,23 @@
       return `<div class="battle"><span class="meta"><span class="when">${when}${r.id === data.current ? '<span class="current">記録中</span>' : ""}</span>
           <span class="res"><button class="${r.result || ""}" data-id="${r.id}" data-res="${r.result || ""}">${resLabel[r.result] || "結果不明"}</button>
           <button class="del" data-del="${r.id}" title="この対戦の記録を消す">削除</button></span></span>
-        <span class="teams">${team("me", "自分", r.me, r.seen.me, (r.mega_view || {}).me)}${team("opp", "相手", r.opp, r.seen.opp, (r.mega_view || {}).opp)}</span>
+        <span class="teams">${team(r, "me", "自分", r.me, r.seen.me, (r.mega_view || {}).me)}${team(r, "opp", "相手", r.opp, r.seen.opp, (r.mega_view || {}).opp)}</span>
         <span class="note"><input type="text" maxlength="200" data-note="${r.id}" value="${esc(r.note || "")}" placeholder="メモ（例: 相手のトリル展開に負け）"></span></div>`;
     }).join("") : '<div class="empty">まだ記録がありません。選出画面から対戦を始めると自動で記録されます。</div>';
   }
 
   $("battles").addEventListener("click", async (e) => {
+    const t = e.target.closest("[data-toggle]");
+    if (t) {  // 選出の修正
+      const rec = data.records.find((r) => r.id === t.dataset.toggle); if (!rec) return;
+      const seen = { me: [...rec.seen.me], opp: [...rec.seen.opp] }, side = t.dataset.side, key = t.dataset.key;
+      if (seen[side].includes(key)) seen[side] = seen[side].filter((k) => k !== key);
+      else if (seen[side].length >= 4) { alert("選出は 4 匹までです。先に違うポケモンを外してください"); return; }
+      else seen[side].push(key);
+      await post("/api/history/edit", { id: rec.id, seen });
+      load();
+      return;
+    }
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.del) {
       if (!confirm("この対戦の記録を削除します。よろしいですか？")) return;

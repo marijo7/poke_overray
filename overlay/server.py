@@ -323,7 +323,7 @@ def make_handler(app: App):
                          layout_label=PRESETS.get(app.cfg.get("layout"), {}).get("label", ""))
                 return self._json(r)
             if path == "/api/history/edit":  # 勝敗の付け直し {id, result: win/lose/null} / メモ {id, note}
-                fields = {k: body[k] for k in ("result", "note") if k in body}
+                fields = {k: body[k] for k in ("result", "note", "seen") if k in body}
                 try:
                     ok = app.state.history is not None and app.state.history.edit(str(body.get("id", "")), **fields)
                 except OSError as e:

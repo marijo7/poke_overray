@@ -30,6 +30,7 @@ def _base_key(key, usage):
 
 
 class History:
+    MAX_PICK = 4  # ダブルバトルの選出は 4 匹
     def __init__(self, path: Path = HISTORY_PATH):
         self.path = path
         self.lock = threading.Lock()
@@ -124,6 +125,16 @@ class History:
                 rec["result"] = fields["result"] if fields["result"] in ("win", "lose") else None
                 if rec is self.current:
                     rec["result_fixed"] = True  # 手で付けた勝敗は、結果画面の自動判定で上書きしない
+            if "seen" in fields:  # 選出 (対戦に出てきたポケモン) の修正: {"me": [...], "opp": [...]}
+                for side, keys in (fields["seen"] or {}).items():
+                    if side not in ("me", "opp") or not isinstance(keys, list):
+                        continue
+                    party = rec.get(side) or []
+                    keys = [k for k in dict.fromkeys(str(k) for k in keys) if k in party][: self.MAX_PICK]
+                    rec["seen"][side] = keys
+                    if (rec.get("mega") or {}).get(side) and rec["mega"][side] not in keys:
+                        rec["mega"][side] = None  # 選出から外したポケモンのメガシンカは取り消す
+                        rec.setdefault("mega_form", {})[side] = None
             if "note" in fields:  # 対戦ごとの短いメモ
                 note = " ".join(str(fields["note"] or "").split())[:200]
                 if note:

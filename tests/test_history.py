@@ -144,3 +144,20 @@ class TestRecordingLabel(unittest.TestCase):
         rec["started_at"] = (datetime.datetime.now().astimezone() - datetime.timedelta(minutes=10)).isoformat()
         st.status["last_battle_at"] = time.time() - 600
         self.assertIsNone(recording_id(h, st))  # 結果が読めないまま時間がたった
+
+
+class TestEditSeen(unittest.TestCase):
+    def test_edit_seen(self):
+        h = History(Path(tempfile.mkdtemp()) / "h.json")
+        rec = h.start("switch")
+        rec.update(me=["Garchomp", "Lucario", "Armarouge", "Rillaboom", "Sneasler", "Indeedee-F"],
+                   opp=["Charizard", "Heatran"])
+        rec["seen"]["me"] = ["Garchomp"]
+        rec["mega"]["me"], rec["mega_form"]["me"] = "Garchomp", "Garchomp-Mega"
+        rid = rec["id"]
+        h.edit(rid, seen={"me": ["Lucario", "Armarouge", "Mew"], "opp": ["Heatran"]})  # パーティにいないのは無視
+        r = h.list()[0]
+        self.assertEqual(r["seen"], {"me": ["Lucario", "Armarouge"], "opp": ["Heatran"]})
+        self.assertIsNone(r["mega"]["me"])  # 選出から外したポケモンのメガシンカは取り消す
+        h.edit(rid, seen={"me": ["Garchomp", "Lucario", "Armarouge", "Rillaboom", "Sneasler"]})
+        self.assertEqual(len(h.list()[0]["seen"]["me"]), 4)  # 4 匹まで
