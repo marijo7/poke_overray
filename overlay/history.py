@@ -29,6 +29,35 @@ def _base_key(key, usage):
     return k
 
 
+def _species(key, usage=None):
+    return (resolve(key, usage) or {}).get("species")
+
+
+def _align_to_party(rec, side, usage=None):
+    """選出・メガシンカの記録のキーを、パーティの同じ種族のキーにそろえる。
+    (パーティと対戦画面とで姿の読み取りが違っても (シャリタツ / シャリタツ(たれたすがた) など)、
+    同じポケモンとして扱う。パーティの表示と同じく種族で見る) 変わったら True"""
+    party = rec.get(side) or []
+    by_species = {}
+    for k in party:
+        by_species.setdefault(_species(k, usage), k)
+    by_species.pop(None, None)
+    changed = False
+    seen = []
+    for k in rec["seen"][side]:
+        k2 = by_species.get(_species(k, usage), k)
+        if k2 not in seen:
+            seen.append(k2)
+    if seen != rec["seen"][side]:
+        rec["seen"][side] = seen
+        changed = True
+    mk = (rec.get("mega") or {}).get(side)
+    if mk and by_species.get(_species(mk, usage), mk) != mk:
+        rec["mega"][side] = by_species[_species(mk, usage)]
+        changed = True
+    return changed
+
+
 class History:
     MAX_PICK = 4  # ダブルバトルの選出は 4 匹
     def __init__(self, path: Path = HISTORY_PATH):
@@ -42,6 +71,12 @@ class History:
                 self.records = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 self.records = []
+        for rec in self.records:  # 前の版で記録した、パーティと姿の違う選出もそろえる
+            try:
+                for side in ("me", "opp"):
+                    _align_to_party(rec, side)
+            except (KeyError, TypeError, AttributeError):
+                pass
 
     # ---- 記録 ----
 
@@ -93,6 +128,8 @@ class History:
                 changed = True
             for side, ident in seen:
                 k = _base_key(ident, usage)
+                sp = _species(k, usage)
+                k = next((m for m in rec[side] if sp and _species(m, usage) == sp), k)  # パーティと同じキーに
                 if k not in rec["seen"][side]:
                     rec["seen"][side].append(k)
                     changed = True
@@ -100,6 +137,8 @@ class History:
                 if is_mega(mk) and (rec["mega"][side], rec.setdefault("mega_form", {}).get(side)) != (k, mk):
                     rec["mega"][side], rec["mega_form"][side] = k, mk
                     changed = True
+            for side in ("me", "opp"):
+                changed |= _align_to_party(rec, side, usage)
             if changed:
                 self._dirty_at = self._dirty_at or time.time()
             if self._dirty_at and time.time() - self._dirty_at > 2:  # 書き込みはまとめて (2 秒に 1 回まで)

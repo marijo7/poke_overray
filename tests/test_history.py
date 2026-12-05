@@ -60,6 +60,24 @@ class TestHistory(unittest.TestCase):
         self.h.flush()
         self.assertEqual(len(History(self.h.path).list()), 4)
 
+    def test_seen_with_different_form_counts_as_party_member(self):
+        # パーティは「シャリタツ(たれたすがた)」、対戦画面ではただの「シャリタツ」と読めた → 同じポケモンとして選出に入る
+        me = ["Tatsugiri-Droopy", "Dondozo", "Garchomp", "Lucario"]
+        self.play(me, ["Heatran"], ["Tatsugiri", "Dondozo"], ["Heatran"], None)
+        rec = self.h.list()[0]
+        self.assertEqual(rec["seen"]["me"], ["Tatsugiri-Droopy", "Dondozo"])
+        # 前の版で記録したもの (パーティと違うキー) も、読み直すとそろう
+        rec["seen"]["me"] = ["Tatsugiri", "Dondozo"]
+        self.h.flush()
+        self.assertEqual(History(self.h.path).list()[0]["seen"]["me"], ["Tatsugiri-Droopy", "Dondozo"])
+
+    def test_seen_fills_unknown_icon_slot(self):
+        # 相手のパーティに未登録のアイコン (?) が残ったまま、対戦にヒードランが出てきた → パーティにも選出にも入る
+        self.play(["Garchomp"], ["Charizard", "icon:abc", "Kingambit"], ["Garchomp"], ["Heatran", "Charizard"], None)
+        rec = self.h.list()[0]
+        self.assertEqual(rec["opp"], ["Charizard", "Kingambit", "Heatran"])
+        self.assertEqual(rec["seen"]["opp"], ["Heatran", "Charizard"])
+
     def test_edit_and_delete(self):
         self.play(["Garchomp"], ["Heatran"], ["Garchomp"], ["Heatran"], None)
         rid = self.h.list()[0]["id"]
