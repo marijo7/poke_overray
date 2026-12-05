@@ -145,10 +145,8 @@ class History:
                         rec["mega"][side] = rec["mega_form"][side] = None
                     else:
                         base = next((k for k in rec.get(side) or [] if str(form) in mega_forms_of(k)), None)
-                        if base:  # パーティにいるポケモンのメガシンカだけ (1 人 1 匹なので入れ替え)
+                        if base:  # パーティにいるポケモンのメガシンカだけ (1 人 1 匹なので入れ替え。選出は変えない)
                             rec["mega"][side], rec["mega_form"][side] = base, str(form)
-                            if base not in rec["seen"][side] and len(rec["seen"][side]) < self.MAX_PICK:
-                                rec["seen"][side].append(base)  # メガシンカしたなら選出している
             if "note" in fields:  # 対戦ごとの短いメモ
                 note = " ".join(str(fields["note"] or "").split())[:200]
                 if note:

@@ -173,7 +173,7 @@ class TestEditMega(unittest.TestCase):
         h.edit(rid, mega={"side": "me", "form": "Charizard-Mega-Y"})
         r = h.list()[0]
         self.assertEqual((r["mega"]["me"], r["mega_form"]["me"]), ("Charizard", "Charizard-Mega-Y"))
-        self.assertIn("Charizard", r["seen"]["me"])  # メガシンカしたなら選出している
+        self.assertEqual(r["seen"]["me"], ["Garchomp"])  # 選出は変えない
         h.edit(rid, mega={"side": "me", "form": "Garchomp-Mega"})  # 1 人 1 匹なので入れ替え
         self.assertEqual(h.list()[0]["mega"]["me"], "Garchomp")
         h.edit(rid, mega={"side": "me", "form": "Heatran-Mega"})  # 自分のパーティにいないので無視
