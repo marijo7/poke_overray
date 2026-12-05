@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>対戦の履歴</title>
+<!--
+  普通のブラウザで http://127.0.0.1:8765/history を開いて見る (OBS には追加しない)。
+  選出画面から結果画面まで自動で記録した対戦の集計と一覧。記録は data/history.json (PC の中だけ)。
+-->
+<style>
+  :root { --bg: #f5f6fa; --panel: #fff; --fg: #1d2130; --sub: #646b80; --line: #dde1ea; --accent: #2f6fe4;
+          --win: #2b8a3e; --lose: #c92a2a; --bar: #4c7cf0; --bar-bg: #e6eaf3; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #13151d; --panel: #1c1f2a; --fg: #e8eaf2; --sub: #9aa1b5; --line: #2d3242; --accent: #6b9bff;
+            --win: #51cf66; --lose: #ff6b6b; --bar: #6b9bff; --bar-bg: #2a2f3e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: "Yu Gothic UI", "Meiryo", system-ui, sans-serif; font-size: 14px; }
+  header { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  h1 { font-size: 17px; margin: 0; }
+  header a { color: var(--accent); font-size: 13px; }
+  main { padding: 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 16px; align-items: start; }
+  @media (max-width: 520px) { main { grid-template-columns: 1fr; padding: 12px; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+  .panel.wide { grid-column: 1 / -1; }
+  .panel h2 { font-size: 14px; margin: 0 0 8px; }
+  .hint { color: var(--sub); font-size: 12px; margin: 6px 0 0; }
+  button { font: inherit; padding: 4px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
+  button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .periods { display: flex; gap: 6px; flex-wrap: wrap; }
+  .kpis { display: flex; gap: 28px; flex-wrap: wrap; align-items: baseline; margin-top: 10px; }
+  .kpi .v { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .kpi .l { color: var(--sub); font-size: 12px; }
+  .win { color: var(--win); } .lose { color: var(--lose); }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: right; font-size: 12px; color: var(--sub); font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--line); cursor: pointer; white-space: nowrap; user-select: none; }
+  th:first-child { text-align: left; }
+  th.sorted::after { content: " ▼"; font-size: 9px; }
+  td { padding: 3px 6px; border-top: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td:first-child { text-align: left; white-space: normal; }
+  .poke { display: inline-flex; align-items: center; gap: 4px; }
+  .poke img { width: 32px; height: 32px; object-fit: contain; }
+  .rate { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; }
+  .rate .b { width: 48px; height: 6px; background: var(--bar-bg); border-radius: 3px; overflow: hidden; }
+  .rate .b i { display: block; height: 100%; background: var(--bar); }
+  .muted { color: var(--sub); }
+  .scroll { max-height: 520px; overflow: auto; }
+  .daily { display: flex; flex-direction: column; gap: 4px; }
+  .day { display: grid; grid-template-columns: 90px 1fr 110px; gap: 8px; align-items: center; font-variant-numeric: tabular-nums; }
+  .day .track { height: 10px; background: var(--bar-bg); border-radius: 5px; overflow: hidden; display: flex; }
+  .day .track .w { background: var(--win); } .day .track .l { background: var(--lose); opacity: 0.75; }
+  .combo { display: inline-flex; gap: 0; }
+  .combo img { width: 30px; height: 30px; object-fit: contain; }
+  .battle { display: grid; grid-template-columns: 112px 120px 1fr; gap: 6px 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+  .battle:first-child { border-top: 0; }
+  .battle .when { color: var(--sub); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .battle .res button { width: 62px; padding: 2px 0; font-weight: 700; }
+  .battle .res button.win { border-color: var(--win); color: var(--win); }
+  .battle .res button.lose { border-color: var(--lose); color: var(--lose); }
+  .battle .teams { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .team { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+  .team .lab { font-size: 11px; color: var(--sub); width: 28px; }
+  .team img { width: 30px; height: 30px; object-fit: contain; opacity: 0.35; }
+  .team img.seen { opacity: 1; }
+  .team .mega { font-size: 10px; color: var(--accent); margin-left: 4px; }
+  .battle .del { border: 0; background: transparent; color: var(--sub); padding: 0 4px; }
+  .current { font-size: 11px; color: var(--accent); margin-left: 4px; }
+  .empty { color: var(--sub); padding: 12px 0; }
+  @media (max-width: 520px) {
+    .battle { grid-template-columns: 1fr auto; }
+    .battle .teams { grid-column: 1 / -1; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>対戦の履歴</h1>
+  <div class="periods" id="periods">
+    <button data-days="1">今日</button><button data-days="7">7 日</button><button data-days="30">30 日</button><button data-days="0">すべて</button>
+  </div>
+  <a href="/control">設定画面へ</a>
+</header>
+<main>
+  <section class="panel wide">
+    <h2>全体</h2>
+    <div class="kpis" id="kpis"></div>
+    <p class="hint">選出画面から結果画面（WIN / LOSE）まで自動で記録します。勝敗が読み取れなかった対戦は「結果不明」で、下の一覧で付け直せます（集計は勝敗の分かっている対戦だけ）。</p>
+  </section>
+  <section class="panel">
+    <h2>相手のポケモン</h2>
+    <div class="scroll"><table id="opp"></table></div>
+    <p class="hint">パーティ率: 何回の対戦で相手のパーティにいたか。選出率: いたときに対戦に出てきた割合（倒れる前に出てこなかったものは数えられません）。勝率は自分の勝率。</p>
+  </section>
+  <section class="panel">
+    <h2>自分のポケモン</h2>
+    <div class="scroll"><table id="me"></table></div>
+    <p class="hint">選出率: パーティにいたときに対戦に出した割合。勝率: 出した対戦の勝率。</p>
+  </section>
+  <section class="panel">
+    <h2>自分の選出（対戦に出したポケモンの組み合わせ）</h2>
+    <table id="combos"></table>
+  </section>
+  <section class="panel">
+    <h2>メガシンカ</h2>
+    <div id="mega"></div>
+  </section>
+  <section class="panel">
+    <h2>日ごと</h2>
+    <div class="daily" id="daily"></div>
+  </section>
+  <section class="panel wide">
+    <h2>対戦一覧</h2>
+    <div id="battles"></div>
+    <p class="hint">濃い画像が対戦に出てきたポケモン。勝敗のボタンを押すと 勝ち → 負け → 結果不明 と切り替わります。</p>
+  </section>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const img = (p, cls = "") => p && p.sprite ? `<img class="${cls}" src="/sprite/${p.sprite}.png" alt="" title="${esc(p.display)}" loading="lazy">` : "";
+  const pct = (v) => v == null ? '<span class="muted">-</span>' : `${v.toFixed(0)}%`;
+  const rateCell = (v) => v == null ? '<span class="muted">-</span>' : `<span class="rate">${v.toFixed(0)}%<span class="b"><i style="width:${v}%"></i></span></span>`;
+  let days = 7, data = null;
+  try { days = +(localStorage.getItem("history_days") ?? 7); } catch (e) {}
+  const sortState = { opp: "in_party", me: "picked" };
+
+  async function post(url, body) {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+    return r.json();
+  }
+
+  function pokeTable(id, rows, cols) {
+    const key = sortState[id];
+    const sorted = [...rows].sort((a, b) => (b[key] ?? -1) - (a[key] ?? -1) || b.in_party - a.in_party);
+    $(id).innerHTML = `<tr><th>ポケモン</th>${cols.map(([k, l]) => `<th data-k="${k}" class="${k === key ? "sorted" : ""}">${l}</th>`).join("")}</tr>` +
+      (sorted.length ? sorted.map((r) => `<tr><td><span class="poke">${img(r)}${esc(r.display)}</span></td>${cols.map(([k, , f]) => `<td>${f(r)}</td>`).join("")}</tr>`).join("")
+        : `<tr><td colspan="${cols.length + 1}" class="empty">まだ記録がありません</td></tr>`);
+    $(id).querySelectorAll("th[data-k]").forEach((th) => th.onclick = () => { sortState[id] = th.dataset.k; render(); });
+  }
+
+  function render() {
+    const s = data.summary, t = s.total;
+    $("kpis").innerHTML = `
+      <div class="kpi"><div class="v">${t.battles}</div><div class="l">対戦</div></div>
+      <div class="kpi"><div class="v"><span class="win">${t.wins}</span> - <span class="lose">${t.losses}</span></div><div class="l">勝ち - 負け</div></div>
+      <div class="kpi"><div class="v">${t.rate == null ? "-" : t.rate.toFixed(1) + "%"}</div><div class="l">勝率</div></div>
+      ${t.unknown ? `<div class="kpi"><div class="v muted">${t.unknown}</div><div class="l">結果不明</div></div>` : ""}`;
+    pokeTable("opp", s.opp_pokemon, [
+      ["in_party", "回数", (r) => r.in_party], ["party_rate", "パーティ率", (r) => pct(r.party_rate)],
+      ["pick_rate", "選出率", (r) => pct(r.pick_rate)], ["win_rate_in_party", "いたときの勝率", (r) => rateCell(r.win_rate_in_party)],
+      ["win_rate_picked", "出てきたときの勝率", (r) => rateCell(r.win_rate_picked)]]);
+    pokeTable("me", s.my_pokemon, [
+      ["picked", "出した回数", (r) => r.picked], ["pick_rate", "選出率", (r) => pct(r.pick_rate)],
+      ["win_rate_picked", "勝率", (r) => rateCell(r.win_rate_picked)]]);
+    $("combos").innerHTML = s.my_combos.length
+      ? `<tr><th>組み合わせ</th><th>回数</th><th>勝率</th></tr>` + s.my_combos.map((c) =>
+          `<tr><td><span class="combo">${c.members.map((m) => img(m)).join("")}</span></td><td>${c.battles}</td><td>${rateCell(c.rate)}</td></tr>`).join("")
+      : `<tr><td class="empty">まだ記録がありません</td></tr>`;
+    const megaRows = (rows) => rows.length ? rows.map((m) => `<tr><td><span class="poke">${img(m)}${esc(m.display)}</span></td><td>${m.battles} 回</td><td>${rateCell(m.rate)}</td></tr>`).join("")
+      : `<tr><td class="empty">なし</td></tr>`;
+    $("mega").innerHTML = `<table><tr><th>自分がメガシンカ</th><th>回数</th><th>勝率</th></tr>${megaRows(s.mega.me)}</table>
+      <table style="margin-top:10px"><tr><th>相手がメガシンカ</th><th>回数</th><th>自分の勝率</th></tr>${megaRows(s.mega.opp)}</table>`;
+    const maxN = Math.max(1, ...s.daily.map((d) => d.battles));
+    $("daily").innerHTML = s.daily.length ? s.daily.map((d) => `<div class="day"><span>${esc(d.date.slice(5).replace("-", "/"))}</span>
+      <span class="track" style="width:${d.battles / maxN * 100}%"><span class="w" style="flex:${d.wins}"></span><span class="l" style="flex:${d.battles - d.wins}"></span></span>
+      <span>${d.wins}-${d.battles - d.wins}（${d.rate.toFixed(0)}%）</span></div>`).join("") : '<div class="empty">まだ記録がありません</div>';
+    const team = (lab, members, seen, mega) => `<div class="team"><span class="lab">${lab}</span>${members.map((m) => img(m, seen.includes(m.key) ? "seen" : "")).join("")}${mega ? `<span class="mega">メガ</span>` : ""}</div>`;
+    const resLabel = { win: "勝ち", lose: "負け" };
+    $("battles").innerHTML = data.records.length ? data.records.map((r) => {
+      const d = new Date(r.started_at);
+      const when = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+      return `<div class="battle"><span class="when">${when}${r.id === data.current ? '<span class="current">記録中</span>' : ""}</span>
+        <span class="res"><button class="${r.result || ""}" data-id="${r.id}" data-res="${r.result || ""}">${resLabel[r.result] || "結果不明"}</button>
+          <button class="del" data-del="${r.id}" title="この対戦の記録を消す">削除</button></span>
+        <span class="teams">${team("自分", r.me, r.seen.me, r.mega && r.mega.me)}${team("相手", r.opp, r.seen.opp, r.mega && r.mega.opp)}</span></div>`;
+    }).join("") : '<div class="empty">まだ記録がありません。選出画面から対戦を始めると自動で記録されます。</div>';
+  }
+
+  $("battles").addEventListener("click", async (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.del) {
+      if (!confirm("この対戦の記録を削除します。よろしいですか？")) return;
+      await post("/api/history/delete", { id: b.dataset.del });
+    } else if (b.dataset.id) {
+      const next = { "win": "lose", "lose": null, "": "win" }[b.dataset.res];
+      await post("/api/history/edit", { id: b.dataset.id, result: next });
+    }
+    load();
+  });
+  $("periods").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    days = +b.dataset.days; try { localStorage.setItem("history_days", days); } catch (e) {}
+    load();
+  });
+
+  async function load() {
+    document.querySelectorAll("#periods button").forEach((b) => b.classList.toggle("on", +b.dataset.days === days));
+    try { data = await (await fetch(`/api/history?days=${days}`, { cache: "no-store" })).json(); render(); }
+    catch (e) { $("kpis").textContent = "ツールが起動していません"; }
+  }
+  load();
+  setInterval(load, 15000);  // 記録中の対戦も、15 秒おきに表示を新しくする
+</script>
+</body>
+</html>

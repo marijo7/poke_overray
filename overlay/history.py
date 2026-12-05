@@ -1,0 +1,220 @@
+"""対戦の履歴 (パーティ・出てきたポケモン・メガシンカ・勝ち負け) の記録と集計。
+
+- 選出画面で新しい対戦と判断したら記録を始め、対戦中は画面の状態 (パーティ・場のポケモン・メガシンカ) を写し取る
+- 対戦後の結果画面の「WIN」「LOSE」で勝ち負けを記録する
+- 記録は data/history.json (PC の中だけ。外部には送らない)
+"""
+import datetime
+import json
+import re
+import threading
+import time
+import uuid
+from collections import defaultdict
+from pathlib import Path
+
+from .names import is_mega, resolve
+
+HISTORY_PATH = Path(__file__).resolve().parent.parent / "data" / "history.json"
+
+
+def _base_key(key, usage):
+    """集計用のキー: メガシンカ前の姿、性別で見た目だけ違うもの (#F) はまとめる"""
+    info = resolve(key, usage) or {}
+    k = info.get("key") or key
+    if "#" in k or is_mega(k):
+        # 見た目だけの性別違い (ガブリアス#F) やメガシンカ後 → 採用率データの元のポケモン (無ければ名前から)
+        entry = usage.find_by_species(info.get("species")) if info.get("species") else None
+        k = entry["key"] if entry else re.sub(r"-(?:[MF]-)?Mega(?:-.*)?$", "", k.split("#")[0])
+    return k
+
+
+class History:
+    def __init__(self, path: Path = HISTORY_PATH):
+        self.path = path
+        self.lock = threading.Lock()
+        self.records = []
+        self.current = None  # いま記録中の対戦 (records の中の 1 つ)
+        self._dirty_at = 0.0
+        if path.exists():
+            try:
+                self.records = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                self.records = []
+
+    # ---- 記録 ----
+
+    def start(self, layout=None):
+        """新しい対戦を始める (選出画面で新しい対戦と判断したとき)"""
+        with self.lock:
+            self._drop_empty_current()
+            rec = {"id": uuid.uuid4().hex[:10], "started_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+                   "layout": layout, "me": [], "opp": [], "opp_guess": [], "seen": {"me": [], "opp": []},
+                   "mega": {"me": None, "opp": None}, "result": None}
+            self.records.append(rec)
+            self.current = rec
+            self._save()
+            return rec
+
+    def _drop_empty_current(self):
+        """対戦が始まらなかった記録 (選出画面だけで終わった・同じ対戦の選出画面を 2 回数えた等) は残さない"""
+        c = self.current
+        if c and c in self.records and not c["seen"]["me"] and not c["seen"]["opp"] and not c["result"]:
+            self.records.remove(c)
+
+    def sync(self, state):
+        """対戦中の画面の状態を、記録中の対戦に写す (認識ループから毎フレーム呼ぶ)"""
+        rec = self.current
+        if rec is None or rec["result"]:
+            return
+        with state.lock:
+            parties = {s: list(state.parties.get(s) or []) for s in ("me", "opp")}
+            seen = [(s["side"], s["ident"]) for s in state.slots.values()]
+            guessed = {g["guess"] for g in state.icon_guess.values() if g.get("guess")}
+        usage = state.usage
+        changed = False
+        with self.lock:
+            for side in ("me", "opp"):
+                members = [m for m in parties[side] if not m.startswith(("icon:", "nick:"))]
+                keys = [_base_key(m, usage) for m in members]
+                if keys != rec[side]:
+                    rec[side] = keys
+                    changed = True
+                for m in members:
+                    if is_mega((resolve(m, usage) or {}).get("key") or "") and rec["mega"][side] != _base_key(m, usage):
+                        rec["mega"][side] = _base_key(m, usage)
+                        changed = True
+            guess = [_base_key(m, usage) in {_base_key(g, usage) for g in guessed} for m in parties["opp"]
+                     if not m.startswith(("icon:", "nick:"))]
+            if guess != rec.get("opp_guess"):
+                rec["opp_guess"] = guess
+                changed = True
+            for side, ident in seen:
+                k = _base_key(ident, usage)
+                if k not in rec["seen"][side]:
+                    rec["seen"][side].append(k)
+                    changed = True
+                if is_mega((resolve(ident, usage) or {}).get("key") or "") and rec["mega"][side] != k:
+                    rec["mega"][side] = k
+                    changed = True
+            if changed:
+                self._dirty_at = self._dirty_at or time.time()
+            if self._dirty_at and time.time() - self._dirty_at > 2:  # 書き込みはまとめて (2 秒に 1 回まで)
+                self._save()
+
+    def set_result(self, result):
+        """勝ち負けを記録する (結果画面で判定したとき)。result: "win" / "lose" """
+        with self.lock:
+            if self.current is None or self.current["result"]:
+                return False
+            self.current["result"] = result
+            self.current["ended_at"] = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+            self._save()
+            return True
+
+    def edit(self, rid, **fields):
+        """設定画面からの修正 (勝敗の付け直しなど)"""
+        with self.lock:
+            rec = next((r for r in self.records if r["id"] == rid), None)
+            if rec is None:
+                return False
+            if "result" in fields:
+                rec["result"] = fields["result"] if fields["result"] in ("win", "lose") else None
+            self._save()
+            return True
+
+    def delete(self, rid):
+        with self.lock:
+            rec = next((r for r in self.records if r["id"] == rid), None)
+            if rec is None:
+                return False
+            self.records.remove(rec)
+            if self.current is rec:
+                self.current = None
+            self._save()
+            return True
+
+    def flush(self):
+        with self.lock:
+            if self._dirty_at:
+                self._save()
+
+    def _save(self):
+        self._dirty_at = 0.0
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.records, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(self.path)
+
+    # ---- 集計 ----
+
+    def list(self, days=None):
+        with self.lock:
+            recs = [dict(r) for r in self.records]
+        if days:
+            since = datetime.datetime.now().astimezone() - datetime.timedelta(days=days)
+            recs = [r for r in recs if datetime.datetime.fromisoformat(r["started_at"]) >= since]
+        return recs
+
+
+def summarize(records, usage):
+    """集計: 全体・日ごと・相手のポケモン別・自分のポケモン別・自分の選出の組み合わせ・メガシンカ"""
+    done = [r for r in records if r.get("result") in ("win", "lose")]
+    win = lambda rs: sum(1 for r in rs if r["result"] == "win")
+
+    def rate(w, n):
+        return round(w / n * 100, 1) if n else None
+
+    out = {"total": {"battles": len(done), "wins": win(done), "losses": len(done) - win(done),
+                     "rate": rate(win(done), len(done)), "unknown": len(records) - len(done)}}
+    # 日ごと
+    days = defaultdict(list)
+    for r in done:
+        days[r["started_at"][:10]].append(r)
+    out["daily"] = [{"date": d, "battles": len(rs), "wins": win(rs), "rate": rate(win(rs), len(rs))}
+                    for d, rs in sorted(days.items(), reverse=True)]
+
+    def pokemon_table(side, top=None):
+        in_party, picked = defaultdict(list), defaultdict(list)
+        for r in done:
+            for k in set(r.get(side) or []):
+                in_party[k].append(r)
+            for k in set(r["seen"].get(side) or []):
+                picked[k].append(r)
+        rows = []
+        for k in set(in_party) | set(picked):
+            info = resolve(k, usage) or {}
+            p, s = in_party.get(k, []), picked.get(k, [])
+            rows.append({"key": k, "display": info.get("display") or k, "sprite": info.get("sprite"),
+                         "in_party": len(p), "party_rate": rate(len(p), len(done)),
+                         "picked": len(s), "pick_rate": rate(len(s), len(p)) if p else None,
+                         "win_rate_in_party": rate(win(p), len(p)), "win_rate_picked": rate(win(s), len(s))})
+        rows.sort(key=lambda x: (-x["in_party"], -x["picked"]))
+        return rows[:top] if top else rows
+
+    out["opp_pokemon"] = pokemon_table("opp")
+    out["my_pokemon"] = pokemon_table("me")
+    # 自分の選出 (対戦に出したポケモンの組み合わせ)
+    combos = defaultdict(list)
+    for r in done:
+        seen = sorted(set(r["seen"].get("me") or []))
+        if len(seen) >= 2:
+            combos[tuple(seen)].append(r)
+    out["my_combos"] = sorted(
+        ({"members": [{"key": k, "display": (resolve(k, usage) or {}).get("display") or k,
+                       "sprite": (resolve(k, usage) or {}).get("sprite")} for k in ks],
+          "battles": len(rs), "wins": win(rs), "rate": rate(win(rs), len(rs))} for ks, rs in combos.items()),
+        key=lambda x: -x["battles"])[:15]
+    # メガシンカ
+    mega = {}
+    for side in ("me", "opp"):
+        c = defaultdict(list)
+        for r in done:
+            k = (r.get("mega") or {}).get(side)
+            if k:
+                c[k].append(r)
+        mega[side] = sorted(({"key": k, "display": (resolve(k, usage) or {}).get("display") or k,
+                              "sprite": (resolve(k, usage) or {}).get("sprite"), "battles": len(rs),
+                              "rate": rate(win(rs), len(rs))} for k, rs in c.items()), key=lambda x: -x["battles"])
+    out["mega"] = mega
+    return out

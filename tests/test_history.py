@@ -1,0 +1,77 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from overlay.history import History, _base_key, summarize
+from overlay.recognizer import Recognizer, State
+from overlay.usage import UsageDB
+
+
+def usage():
+    return UsageDB(Path(tempfile.mkdtemp()) / "u.json")
+
+
+class TestResult(unittest.TestCase):
+    def test_is_lose(self):
+        # 結果画面の実測: 「LOSE」ははっきり読め、「WIN」は崩れやすい
+        for t in ("LOSE", "LLOSE", "Lose.", "LOse", "LOSe"):
+            self.assertTrue(Recognizer.is_lose(t), t)
+        for t in ("Iwin-", "Win", "Wn", "WIn", "ツーー", ""):
+            self.assertFalse(Recognizer.is_lose(t), t)
+
+
+class TestHistory(unittest.TestCase):
+    def setUp(self):
+        self.u = usage()
+        self.h = History(Path(tempfile.mkdtemp()) / "h.json")
+        self.st = State(self.u)
+
+    def play(self, me, opp, seen_me, seen_opp, result):
+        self.h.start("switch")
+        self.st.set_party("me", me)
+        self.st.parties["opp"] = list(opp)
+        for i, k in enumerate(seen_me):
+            self.st.set_slot(f"me{i}", ident=k, side="me")
+        for i, k in enumerate(seen_opp):
+            self.st.set_slot(f"opp{i}", ident=k, side="opp")
+        self.h.sync(self.st)
+        if result:
+            self.h.set_result(result)
+        self.st.reset()
+        self.st.slots.clear()
+
+    def test_record_and_summary(self):
+        me = ["Garchomp", "Lucario", "Armarouge", "Rillaboom"]
+        self.play(me, ["Charizard", "Heatran"], ["Garchomp", "Lucario"], ["Charizard"], "win")
+        self.play(me, ["Heatran", "Kingambit"], ["Garchomp", "Armarouge"], ["Heatran", "Kingambit"], "lose")
+        self.play(me, ["Heatran"], ["Lucario"], [], None)  # 結果不明
+        self.h.start("switch")  # 対戦が始まらなかった記録は残さない
+        self.h.start("switch")
+        recs = self.h.list()
+        self.assertEqual([r["result"] for r in recs], ["win", "lose", None, None])
+        s = summarize(recs, self.u)
+        self.assertEqual(s["total"], {"battles": 2, "wins": 1, "losses": 1, "rate": 50.0, "unknown": 2})
+        heat = next(r for r in s["opp_pokemon"] if r["key"] == "Heatran")
+        self.assertEqual((heat["in_party"], heat["picked"], heat["win_rate_in_party"]), (2, 1, 50.0))
+        chomp = next(r for r in s["my_pokemon"] if r["key"] == "Garchomp")
+        self.assertEqual((chomp["picked"], chomp["win_rate_picked"]), (2, 50.0))
+        # 保存して読み直しても同じ
+        self.h.flush()
+        self.assertEqual(len(History(self.h.path).list()), 4)
+
+    def test_edit_and_delete(self):
+        self.play(["Garchomp"], ["Heatran"], ["Garchomp"], ["Heatran"], None)
+        rid = self.h.list()[0]["id"]
+        self.assertTrue(self.h.edit(rid, result="lose"))
+        self.assertEqual(self.h.list()[0]["result"], "lose")
+        self.assertTrue(self.h.delete(rid))
+        self.assertEqual(self.h.list(), [])
+
+    def test_base_key(self):
+        self.assertEqual(_base_key("Charizard-Mega-Y", self.u), "Charizard")
+        self.assertEqual(_base_key("Meowstic-M-Mega", self.u), "Meowstic")
+        self.assertEqual(_base_key("Garchomp", self.u), "Garchomp")
+
+
+if __name__ == "__main__":
+    unittest.main()

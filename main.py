@@ -15,6 +15,7 @@ import threading
 from pathlib import Path
 
 from overlay.config import load_config
+from overlay.history import History
 from overlay.icons import IconDB
 from overlay.recognizer import Recognizer, State
 from overlay.server import App, serve
@@ -63,6 +64,7 @@ def main():
         logging.info("ほとんど同じアイコン %d 件を整理しました", n)
     logging.info("登録済みアイコン: %d 件", len(icons.items))
     state = State(usage, cfg.get("my_party"), icons)
+    state.history = History()  # 対戦の履歴 (data/history.json)
     recognizer = None
     if not args.no_recognize:
         recognizer = Recognizer(state, lambda: cfg)
@@ -86,6 +88,7 @@ def main():
     finally:
         if recognizer:
             recognizer.stop_event.set()
+        state.history.flush()
         httpd.server_close()
 
 

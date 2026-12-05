@@ -1,6 +1,7 @@
 """画面を定期的に取得し、各領域の OCR → ポケモン名特定 → 状態更新を行う。"""
 import copy
 import difflib
+import re
 import io
 import logging
 import os
@@ -39,6 +40,7 @@ class State:
         self.icon_crops = {}   # 未登録アイコンの切り出し画像 uid -> PIL.Image
         self.type_crops = {}   # uid -> ((左のタイプ 余白付き, 余白なし), (右のタイプ 余白付き, 余白なし))
         self.type_icons = TypeIcons()  # データ元のタイプアイコン 18 種 (むしも含む)
+        self.history = None  # 対戦の履歴 (History)。main.py で設定
         self.icon_guess = {}   # uid -> {"types": [...], "cands": [...], "guess": キー or None}: タイプからの推定
         self.mega_used = {}    # side -> メガシンカしたポケモン (1 回の対戦で 1 人 1 匹まで)
         self.member_uid = {}   # 相手パーティの登録 -> 選出画面のアイコン (uid)。設定画面の「修正」に使う
@@ -334,6 +336,8 @@ class Recognizer(threading.Thread):
             t1 = time.perf_counter()
             self.state.status["error"] = None
             self.process_frame(frame, cfg)
+            if self.state.history is not None:
+                self.state.history.sync(self.state)
             t2 = time.perf_counter()
             self.state.frame = frame
 
@@ -557,6 +561,9 @@ class Recognizer(threading.Thread):
             self.preview_opp, self.preview_my = [None] * n, [None] * n
             self.my_icon_cache = {}
             self.state.status["battle"] = f"{self.battle_no} 戦目 ({reason})"
+            if self.state.history is not None:
+                self.state.history.start(cfg.get("layout"))  # 対戦の履歴の記録を始める
+            self.result_votes = (None, 0)
         self.battle_seen = False
         self.last_preview_seen = now
         self.state.status["screen"] = "選出画面"
@@ -818,6 +825,7 @@ class Recognizer(threading.Thread):
             self.state.status["screen"] = "対戦画面以外"
             self.pending.clear()
             self.pending_nick.clear()
+            self.check_result(frame, cfg, scale)
             return
         self.state.status["screen"] = "対戦"
         W, H = frame.size
@@ -909,6 +917,40 @@ class Recognizer(threading.Thread):
         if scored and (len(scored) < 2 or scored[0][0] - scored[1][0] >= 0.05):
             st.label_icon(scored[0][1], key)
             log.info("対戦に出てきた %s を、絵の似ている未登録アイコンとして登録 (%.2f)", info["display"], scored[0][0])
+
+    RESULT_REGIONS = {"me": {"x": 0.05, "y": 0.5, "w": 0.43, "h": 0.3},   # 結果画面の左半分 (自分) の「WIN」「LOSE」
+                      "opp": {"x": 0.55, "y": 0.5, "w": 0.43, "h": 0.3}}  # 右半分 (相手)
+
+    @staticmethod
+    def is_lose(text):
+        """「LOSE」と読めたか (光る文字なので「LLOSE」「Lose.」のように崩れることがある)"""
+        t = re.sub(r"[^A-Z]", "", text.upper())
+        return "LOS" in t or "OSE" in t or difflib.SequenceMatcher(None, t, "LOSE").ratio() >= 0.75
+
+    def check_result(self, frame, cfg, scale):
+        """対戦後の結果画面で勝ち負けを読む。左が自分・右が相手で、負けた側に大きく「LOSE」と出る。
+        (実測: 「LOSE」は毎回はっきり読めるが「WIN」は崩れやすいので、「LOSE」と読めた側を負けとする)
+        記録中の対戦があり、対戦画面を見た後で、まだ結果が無いときだけ読む。2 回続けて同じなら記録。"""
+        hist = self.state.history
+        if hist is None or hist.current is None or hist.current.get("result") or not self.battle_seen:
+            return
+        regions = (cfg.get("result_regions") or self.RESULT_REGIONS)
+        W, H = frame.size
+        lose = {}
+        texts = {}
+        for side in ("me", "opp"):
+            r = regions[side]
+            crop = frame.crop((int(r["x"] * W), int(r["y"] * H), int((r["x"] + r["w"]) * W), int((r["y"] + r["h"]) * H)))
+            crop = crop.resize((max(1, round(crop.width * 48 / crop.height)), 48), Image.BILINEAR)
+            texts[side] = " ".join(self.ocr.recognize(crop))
+            lose[side] = self.is_lose(texts[side])
+        result = "win" if lose["opp"] and not lose["me"] else "lose" if lose["me"] and not lose["opp"] else None
+        prev, n = getattr(self, "result_votes", (None, 0))
+        n = n + 1 if result and result == prev else (1 if result else 0)
+        self.result_votes = (result, n)
+        if result and n >= 2 and hist.set_result(result):
+            log.info("対戦結果: %s (自分 %r / 相手 %r)", "勝ち" if result == "win" else "負け", texts["me"], texts["opp"])
+            self.state.status["last_result"] = "勝ち" if result == "win" else "負け"
 
     def party_form(self, side, species):
         """パーティ (選出画面) の中の、この種族のポケモンの登録 (フォルム・性別つき。例: Rotom-Wash)。無ければ None"""

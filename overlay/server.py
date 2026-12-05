@@ -8,7 +8,7 @@ import threading
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from .config import PRESETS, apply_preset, save_config
 from .names import all_names_ja
@@ -128,9 +128,23 @@ def make_handler(app: App):
             path = urlparse(self.path).path
             if path in ("/", "/overlay"):
                 path = "/overlay.html"
-            elif path in ("/control", "/party"):
+            elif path in ("/control", "/party", "/history"):
                 path += ".html"
 
+            if path == "/api/history":  # 対戦の履歴と集計 (?days=7 で期間を絞る)
+                from .history import summarize
+                from .names import resolve
+                q = parse_qs(urlparse(self.path).query)
+                days = int(q.get("days", ["0"])[0] or 0) or None
+                hist = app.state.history
+                recs = hist.list(days) if hist else []
+                dec = lambda k: {"key": k, "display": (resolve(k, app.usage) or {}).get("display") or k,
+                                 "sprite": (resolve(k, app.usage) or {}).get("sprite")}
+                out = [dict(r, me=[dec(k) for k in r["me"]], opp=[dec(k) for k in r["opp"]],
+                            seen={s: r["seen"].get(s, []) for s in ("me", "opp")})
+                       for r in reversed(recs)]
+                return self._json({"records": out, "summary": summarize(recs, app.usage),
+                                   "current": hist.current["id"] if hist and hist.current else None})
             if path == "/api/state":
                 snap = app.state.snapshot(app.cfg["regions"])
                 snap["display"] = app.cfg.get("display", {})
@@ -294,6 +308,13 @@ def make_handler(app: App):
                 r.update(regions=app.cfg["regions"], preview=app.cfg.get("preview"),
                          layout_label=PRESETS.get(app.cfg.get("layout"), {}).get("label", ""))
                 return self._json(r)
+            if path == "/api/history/edit":  # 勝敗の付け直し {id, result: win/lose/null}
+                ok = app.state.history is not None and app.state.history.edit(str(body.get("id", "")),
+                                                                               result=body.get("result"))
+                return self._json({"ok": bool(ok)})
+            if path == "/api/history/delete":
+                ok = app.state.history is not None and app.state.history.delete(str(body.get("id", "")))
+                return self._json({"ok": bool(ok)})
             if path == "/api/forget_marker":
                 if app.recognizer is not None:
                     for it in app.recognizer.marker_db.list():
