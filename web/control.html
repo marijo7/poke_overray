@@ -17,7 +17,12 @@
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; }
   .panel h2 { font-size: 14px; margin: 0 0 8px; }
-  .status { display: flex; gap: 16px; flex-wrap: wrap; color: var(--sub); font-size: 13px; }
+  /* 表示が変わっても高さが変わらないように (下のプレビューが上下にずれないように) 2 行ぶんの高さを取っておく */
+  .status { display: flex; gap: 4px 16px; flex-wrap: wrap; align-content: flex-start; color: var(--sub); font-size: 13px;
+            min-height: 40px; }
+  /* 対戦画面の判定の詳細は 1 行に収める (長いときは省略。マウスを乗せると全部出る) */
+  .hudline { color: var(--sub); font-size: 12px; height: 18px; line-height: 18px; margin-top: 2px;
+             white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .status b { color: var(--fg); font-weight: 600; }
   .err { color: var(--warn); font-weight: 600; }
   #stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; overflow: hidden; cursor: crosshair; user-select: none; touch-action: none; }
@@ -82,6 +87,7 @@
   <h1>採用率オーバーレイ 設定</h1>
   <a href="/history" style="font-size:13px;color:var(--accent)">対戦の履歴</a>
   <div class="status" id="status"></div>
+  <div class="hudline" id="hudline"></div>
 </header>
 <main>
   <section>
@@ -415,8 +421,8 @@
     const v = Object.entries(h.scores).map(([k, x]) => `${k} ${x == null ? "-" : x.toFixed(2)}`).join(" / ");
     // パネルが合わないとき: 名前で対戦画面か確かめた結果 (60 秒以内に 3 回一致で見本を作り直す)
     const names = h.names && h.names_at && Date.now() / 1000 - h.names_at < 30
-      ? ` 名前の確認: ${h.names}${h.learn ? `（見本を作るまで ${h.learn}/3）` : ""}` : "";
-    return ` <span class="hint" style="margin:0" title="0.65 以上が 2 つ以上で対戦画面と判断">(パネル一致度 ${esc(v)}${esc(names)})</span>`;
+      ? ` ／ 名前の確認: ${h.names}${h.learn ? `（見本を作るまで ${h.learn}/3）` : ""}` : "";
+    return `対戦画面の判定: パネル一致度 ${v}（0.65 以上が 2 つ以上で対戦画面）${names}`;
   }
 
   function renderPvDebug(d, status) {
@@ -592,11 +598,14 @@
       }
       const s = st.status, m = st.usage_meta || {};
       $("status").innerHTML = `
-        <span>画面 <b>${esc(s.screen || "-")}</b>${hudText(st.hud_debug)}</span>${s.battle ? `<span>対戦 <b>${esc(s.battle)}</b></span>` : ""}<span>取得元 <b>${esc(s.capture)}</b></span><span>OCR <b>${esc(s.ocr)}</b></span><span><b>${s.fps}</b> fps</span>
+        <span>画面 <b>${esc(s.screen || "-")}</b></span>${s.battle ? `<span>対戦 <b>${esc(s.battle)}</b></span>` : ""}<span>取得元 <b>${esc(s.capture)}</b></span><span>OCR <b>${esc(s.ocr)}</b></span><span><b>${s.fps}</b> fps</span>
         <span title="画面取得 / 文字認識 にかかった時間 (1回あたり)">処理時間 <b>${fmt(st.perf.grab_ms)}</b> / <b>${fmt(st.perf.ocr_ms)}</b> ms</span>
         <span title="このプログラム全体の CPU 使用率 (PC 全体に対する割合。タスクマネージャーと同じ基準)">CPU <b>${st.perf.cpu_pct ?? "-"}</b>%</span>
         <span>データ <b>${m.format ? esc(String(m.format).replace(/\bM-?(\d+)\b/g, "M-$1") + " " + (m.data_date || "")) : "なし"}</b></span>
         ${s.paused ? '<span class="err">一時停止中</span>' : ""}${s.error ? `<span class="err">エラー: ${esc(s.error)}</span>` : ""}`;
+      const hud = hudText(st.hud_debug);
+      $("hudline").textContent = hud;
+      $("hudline").title = hud;
       $("pause").dataset.p = s.paused ? "1" : "0";
       $("pause").textContent = s.paused ? "認識を再開" : "認識を一時停止";
       // 入力中は再描画しない
