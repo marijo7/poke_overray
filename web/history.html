@@ -23,31 +23,33 @@
   main { padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
   /* 集計: ヘッダーの下からブラウザの高さいっぱい。長い表は枠の中でスクロール */
-  .stats { display: grid; gap: 12px; height: calc(100vh - 76px); min-height: 560px;
-           grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
-           grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
-           grid-template-areas: "kpi kpi kpi" "opp me combo" "opp mega daily"; }
+  .stats { display: grid; gap: 12px; height: calc(100vh - 84px); min-height: 560px;
+           grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.3fr) minmax(0, 1fr);
+           grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+           grid-template-areas: "kpi kpi kpi" "list opp me" "list opp combo" "list mega daily"; }
   .stats .panel { display: flex; flex-direction: column; min-height: 0; }
   .stats .scroll { flex: 1; min-height: 0; overflow: auto; }
   .a-kpi { grid-area: kpi; } .a-opp { grid-area: opp; } .a-me { grid-area: me; }
-  .a-mega { grid-area: mega; } .a-combo { grid-area: combo; } .a-daily { grid-area: daily; }
+  .a-mega { grid-area: mega; } .a-combo { grid-area: combo; } .a-daily { grid-area: daily; } .a-list { grid-area: list; }
   .a-kpi { flex-direction: row !important; align-items: center; gap: 16px; flex-wrap: wrap; }
   .a-kpi .hint { margin: 0; flex: 1; min-width: 240px; }
   h2 .hint { cursor: help; font-weight: 400; }
   @media (max-width: 1600px) {  /* 表が枠に収まらない幅では、ポケモン別の表の勝率のバーを省いて数字だけにする */
     #opp .rate .b, #me .rate .b { display: none; }
-    .stats { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); }
-    .poke span { max-width: 7em; }
+    #opp td:nth-child(3), #opp th:nth-child(3) { display: none; }  /* パーティ率 (回数で分かる) は省く */
+    .poke span { max-width: 5.6em; }
     th, td { padding-left: 4px; padding-right: 4px; }
   }
   @media (max-width: 1000px) {  /* 狭い画面では縦に並べる (ページをスクロール) */
     .stats { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: none;
-             grid-template-areas: "kpi" "opp" "me" "combo" "mega" "daily"; }
+             grid-template-areas: "kpi" "list" "opp" "me" "combo" "mega" "daily"; }
     .stats .scroll { max-height: 360px; }
+    .a-list .scroll { max-height: 60vh; }
   }
-  @media (max-width: 600px) {  /* スマホ: 相手のポケモンの表は「パーティ率」を省く */
-    #opp td:nth-child(3), #opp th:nth-child(3) { display: none; }
+  @media (max-width: 600px) {
     .poke img { width: 24px; height: 24px; }
+    .team { flex-wrap: wrap; }
+    #opp td:nth-child(5), #opp th:nth-child(5) { display: none; }
   }
   .panel h2 { font-size: 14px; margin: 0 0 8px; }
   .hint { color: var(--sub); font-size: 12px; margin: 6px 0 0; }
@@ -78,11 +80,13 @@
   .day .track .w { background: var(--win); } .day .track .l { background: var(--lose); opacity: 0.75; }
   .combo { display: inline-flex; gap: 0; }
   .combo img { width: 30px; height: 30px; object-fit: contain; }
-  .battle { display: grid; grid-template-columns: 96px 128px auto minmax(0, 1fr); gap: 6px 28px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+  .battle { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 4px 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+  .battle .meta { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+  .battle .teams { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .battle:first-child { border-top: 0; }
   .battle .when { color: var(--sub); font-size: 12px; font-variant-numeric: tabular-nums; }
-  .battle .res { display: flex; align-items: center; gap: 2px; }
-  .battle .res button { width: 74px; padding: 2px 0; font-weight: 700; white-space: nowrap; }
+  .battle .res { display: flex; flex-direction: column; align-items: flex-start; gap: 0; }
+  .battle .res button { width: 64px; padding: 2px 0; font-weight: 700; white-space: nowrap; }
   .battle .res button.win { border-color: var(--win); color: var(--win); }
   .battle .res button.lose { border-color: var(--lose); color: var(--lose); }
   .team { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -97,13 +101,10 @@
   .team .rest { display: flex; gap: 0; }
   .team .rest img { width: 24px; height: 24px; object-fit: contain; opacity: 0.35; filter: grayscale(0.6); }
   .team .none { font-size: 11px; color: var(--sub); padding: 0 4px; }
-  .battle .del { border: 0; background: transparent; color: var(--sub); padding: 0 4px; font-size: 12px; }
+  .battle .del { border: 0; background: transparent; color: var(--sub); padding: 2px 0 0; font-size: 11px; }
   .current { font-size: 11px; color: var(--accent); margin-left: 4px; }
   .empty { color: var(--sub); padding: 12px 0; }
-  @media (max-width: 1000px) {
-    .battle { grid-template-columns: auto auto; }
-    .battle .team { grid-column: 1 / -1; }
-  }
+
 </style>
 </head>
 <body>
@@ -119,7 +120,11 @@
   <div class="stats">
     <section class="panel a-kpi">
       <div class="kpis" id="kpis"></div>
-      <p class="hint">選出画面から結果画面（WIN / LOSE）まで自動で記録。集計は勝敗の分かっている対戦だけ（結果不明は下の一覧で付け直せます）。</p>
+      <p class="hint">選出画面から結果画面（WIN / LOSE）まで自動で記録。集計は勝敗の分かっている対戦だけ（結果不明は一覧の勝敗のボタンで付け直せます）。</p>
+    </section>
+    <section class="panel a-list">
+      <h2>対戦一覧 <span class="hint" title="枠で囲んだのが選出（対戦に出てきた）ポケモン、薄い画像が選出しなかったポケモン。「M」はメガシンカ。勝敗のボタンで 勝ち → 負け → 結果不明 と切り替わります">ⓘ</span></h2>
+      <div class="scroll" id="battles"></div>
     </section>
     <section class="panel a-opp">
       <h2>相手のポケモン <span class="hint" title="パーティ率: 何回の対戦で相手のパーティにいたか / 選出率: いたときに対戦に出てきた割合（場に出る前に勝負がついたものは数えられません）/ 勝率は自分の勝率">ⓘ</span></h2>
@@ -142,11 +147,6 @@
       <div class="scroll"><div class="daily" id="daily"></div></div>
     </section>
   </div>
-  <section class="panel">
-    <h2>対戦一覧</h2>
-    <div id="battles"></div>
-    <p class="hint">左の枠が選出（対戦に出てきた）ポケモン、右の薄い画像が選出しなかったポケモン。「M」はメガシンカ。勝敗のボタンで 勝ち → 負け → 結果不明 と切り替わります。</p>
-  </section>
 </main>
 <script>
   const $ = (id) => document.getElementById(id);
@@ -211,10 +211,10 @@
     $("battles").innerHTML = data.records.length ? data.records.map((r) => {
       const d = new Date(r.started_at);
       const when = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-      return `<div class="battle"><span class="when">${when}${r.id === data.current ? '<span class="current">記録中</span>' : ""}</span>
-        <span class="res"><button class="${r.result || ""}" data-id="${r.id}" data-res="${r.result || ""}">${resLabel[r.result] || "結果不明"}</button>
-          <button class="del" data-del="${r.id}" title="この対戦の記録を消す">削除</button></span>
-        ${team("me", "自分", r.me, r.seen.me, r.mega && r.mega.me)}${team("opp", "相手", r.opp, r.seen.opp, r.mega && r.mega.opp)}</div>`;
+      return `<div class="battle"><span class="meta"><span class="when">${when}${r.id === data.current ? '<span class="current">記録中</span>' : ""}</span>
+          <span class="res"><button class="${r.result || ""}" data-id="${r.id}" data-res="${r.result || ""}">${resLabel[r.result] || "結果不明"}</button>
+          <button class="del" data-del="${r.id}" title="この対戦の記録を消す">削除</button></span></span>
+        <span class="teams">${team("me", "自分", r.me, r.seen.me, r.mega && r.mega.me)}${team("opp", "相手", r.opp, r.seen.opp, r.mega && r.mega.opp)}</span></div>`;
     }).join("") : '<div class="empty">まだ記録がありません。選出画面から対戦を始めると自動で記録されます。</div>';
   }
 
