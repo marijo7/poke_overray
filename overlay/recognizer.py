@@ -640,7 +640,7 @@ class Recognizer(threading.Thread):
                     nick = self.state.nicknames.match(text)  # 登録済みのニックネーム
                     if nick:
                         nsp = resolve(nick, self.state.usage)["species"]
-                        self.preview_my[i] = with_gender(nick.split("#")[0], nsp, g, self.state.usage)
+                        self.preview_my[i] = self.remembered_form(with_gender(nick.split("#")[0], nsp, g, self.state.usage), cfg)
                         self.preview_my_score[i] = 1.0
                         continue
                     if looks_like_name(text):
@@ -658,7 +658,7 @@ class Recognizer(threading.Thread):
                         self.state.add_unknown_nick(text, "me", cands)
                         continue
                 if sp:
-                    sp = with_gender(sp, sp, g, self.state.usage)
+                    sp = self.remembered_form(with_gender(sp, sp, g, self.state.usage), cfg)
                     self.preview_my_score[i] = score
                 self.preview_my[i] = sp
             mine = [m for m in self.preview_my if m]
@@ -667,6 +667,11 @@ class Recognizer(threading.Thread):
                 self.state.set_party("me", mine)
                 cfg["my_party"] = mine
                 save_config(cfg)
+
+    def remembered_form(self, key, cfg):
+        """自分のポケモンの姿: 対戦の履歴で直して覚えた姿があればそれ (シャリタツの色違いなど、絵で決まらないもの)"""
+        sp = (resolve(key, self.state.usage) or {}).get("species")
+        return (cfg.get("my_forms") or {}).get(sp) or key
 
     def my_icon_guess(self, frame, pv, i, n):
         """選出画面の自分のポケモンの絵を、Champions の全ポケモンの画像と比べる (色+輪郭。色違いにも強い)。

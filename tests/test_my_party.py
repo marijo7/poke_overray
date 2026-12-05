@@ -36,11 +36,11 @@ class TestMyPartyRead(unittest.TestCase):
         rec._ocr_rect = ocr
         return rec, st
 
-    def run_frames(self, rec, frames):
+    def run_frames(self, rec, frames, cfg=None):
         pv = {"count": 6, "auto_my_party": True,
               "opp_first": {"x": 0.8, "y": 0.1, "w": 0.05, "h": 0.05}, "opp_last": {"x": 0.8, "y": 0.6, "w": 0.05, "h": 0.05},
               "my_first": {"x": 0.1, "y": 0.1, "w": 0.1, "h": 0.05}, "my_last": {"x": 0.1, "y": 0.6, "w": 0.1, "h": 0.05}}
-        cfg = {"layout": "phone"}
+        cfg = cfg or {"layout": "phone"}
         import overlay.recognizer as R
         saved = R.save_config
         R.save_config = lambda c: None
@@ -63,6 +63,29 @@ class TestMyPartyRead(unittest.TestCase):
                              ["ドドゲザン"], ["ニンフィア", "ーフィア"]])
         self.run_frames(rec, 2)
         self.assertEqual(resolve(st.parties["me"][-1], st.usage)["species"], "ニンフィア")
+
+
+    def test_remembered_form(self):
+        # 対戦の履歴で直して覚えた姿 (色違いののびたすがた) を、選出画面の「シャリタツ」に使う
+        rec, st = self.make([["シャリタツ"], ["ヘイラッシャ"], ["ボーマンダ"], ["ニンフィア"], ["キラフロル"], ["ドドゲザン"]])
+        self.run_frames(rec, 1, {"layout": "switch", "my_forms": {"シャリタツ": "Tatsugiri-Stretchy"}})
+        self.assertEqual(st.parties["me"][0], "Tatsugiri-Stretchy")
+
+
+class TestLearnMyForm(unittest.TestCase):
+    def test_learn_from_history_edit(self):
+        import overlay.server as S
+        app = type("A", (), {})()
+        app.usage, app.cfg = UsageDB(), {}
+        saved = S.save_config
+        S.save_config = lambda c: None
+        try:
+            S.learn_my_form(app, {"form": {"side": "me", "from": "Tatsugiri", "to": "Tatsugiri-Stretchy"}})
+            S.learn_my_form(app, {"form": {"side": "opp", "from": "Rotom", "to": "Rotom-Wash"}})  # 相手は覚えない
+            S.learn_my_form(app, {"replace": {"side": "me", "from": "Leafeon", "to": "Sylveon"}})  # 姿違いの無いポケモン
+        finally:
+            S.save_config = saved
+        self.assertEqual(app.cfg["my_forms"], {"シャリタツ": "Tatsugiri-Stretchy"})
 
 
 if __name__ == "__main__":

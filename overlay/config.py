@@ -51,6 +51,9 @@ DEFAULT_CONFIG = {
     "display": {"font": "", "gfont": "", "fontfile": "", "fontweight": 0},
     # 自分のパーティ (設定画面から登録)
     "my_party": [],
+    # 自分のポケモンの姿 (種族 → キー。例: {"シャリタツ": "Tatsugiri-Stretchy"})。
+    # 対戦の履歴で姿を直すと覚え、次の対戦から使う (色違いなど、絵で姿が分からないとき用)
+    "my_forms": {},
     # 対戦中のポケモン名の範囲 (画面に対する割合 0〜1)。既定はスマホ版。設定画面で Switch 版に切り替え / 微調整できる
     "layout": "phone",
     "regions": None,  # PRESETS から設定 (下の load_config 参照)

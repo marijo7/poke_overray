@@ -364,6 +364,8 @@ def make_handler(app: App):
                     ok = app.state.history is not None and app.state.history.edit(str(body.get("id", "")), **fields)
                 except OSError as e:
                     return self._json({"ok": False, "error": f"保存できませんでした: {e}"})
+                if ok:
+                    learn_my_form(app, fields)
                 err = ("直せませんでした (そのポケモンはすでにパーティにいるか、パーティが 6 匹そろっています)"
                        if "replace" in fields or "add" in fields
                        else "その対戦の記録が見つかりません")
@@ -408,6 +410,25 @@ def make_handler(app: App):
             return self._json({"error": "not found"}, 404)
 
     return Handler
+
+
+def learn_my_form(app, fields):
+    """対戦の履歴で自分のポケモンの姿 (シャリタツ等) を直したら、その姿を覚えて次の対戦から使う"""
+    from .names import resolve
+    for fk in ("form", "replace", "add"):
+        f = fields.get(fk)
+        if not isinstance(f, dict) or f.get("side") != "me" or not f.get("to"):
+            continue
+        key = str(f["to"])
+        sp = (resolve(key, app.usage) or {}).get("species")
+        forms = [k for k in app.usage.roster() if (resolve(k, app.usage) or {}).get("species") == sp]
+        if not sp or len(forms) < 2 or any(k.endswith(("-F", "-M")) for k in forms) or key not in forms:
+            continue  # 姿の違うポケモンだけ (性別違いは ♀/♂ で決まる)
+        my_forms = app.cfg.setdefault("my_forms", {})
+        if my_forms.get(sp) != key:
+            my_forms[sp] = key
+            save_config(app.cfg)
+            logging.getLogger(__name__).info("自分の %s の姿を覚えました: %s", sp, resolve(key, app.usage).get("display"))
 
 
 def load_seasons():
