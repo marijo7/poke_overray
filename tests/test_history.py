@@ -330,6 +330,28 @@ class TestResultByColor(unittest.TestCase):
         r.ocr, r.battle_seen = NoText(), True
         img = Image.new("RGB", (1920, 1080), (30, 30, 60))
         ImageDraw.Draw(img).rectangle((1150, 600, 1650, 760), fill=(240, 220, 60))  # 右 (相手) に金色の「WIN」
-        for _ in range(2):
+        for _ in range(3):  # 色だけで決めるときは 3 回続けて
             r.check_result(img, {}, 1.0)
         self.assertEqual(st.history.list()[0]["result"], "lose")
+
+    def test_command_menu_is_not_result(self):
+        """対戦のコマンド画面 (黄色い「たたかう」) を、結果画面の金色と取り違えない"""
+        from PIL import Image, ImageDraw
+        from overlay.recognizer import Recognizer
+
+        class MenuText:
+            default_scale = 2.0
+
+            def recognize(self, img):
+                return ["たたかう"] if img.getpixel((img.width // 2, img.height // 2))[0] > 200 else []
+        st = State(usage())
+        st.history = History(Path(tempfile.mkdtemp()) / "h.json")
+        rec = st.history.start("switch")
+        rec["seen"]["me"].append("Garchomp")
+        r = Recognizer(st, lambda: {})
+        r.ocr, r.battle_seen = MenuText(), True
+        img = Image.new("RGB", (1920, 1080), (30, 30, 60))
+        ImageDraw.Draw(img).rectangle((1100, 560, 1880, 860), fill=(240, 220, 60))
+        for _ in range(5):
+            r.check_result(img, {}, 1.0)
+        self.assertIsNone(st.history.list()[0]["result"])

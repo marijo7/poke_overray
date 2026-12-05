@@ -998,7 +998,11 @@ class Recognizer(threading.Thread):
             lose[side] = self.is_lose(texts[side])
         result = "win" if lose["opp"] and not lose["me"] else "lose" if lose["me"] and not lose["opp"] else None
         how = "文字"
-        if result is None:
+        # 結果画面の文字は「WIN」「LOSE」だけ。日本語が読めたら (「たたかう」等のコマンド・メッセージ) 結果画面ではない
+        japanese = any(re.search(r"[ぁ-んァ-ヶ一-龯]", texts[s_]) for s_ in ("me", "opp"))
+        if japanese:
+            result = None
+        elif result is None:
             # 文字が読めなかったら色で: 「WIN」の側は文字と麦の穂の飾りが金色 (実測: 勝った側 約 10%、負けた側 2% 以下。
             # 対戦画面・選出画面・メニュー等は、片側だけがこれほど金色になることは無かった)
             if gold["me"] >= 0.07 and gold["opp"] <= gold["me"] / 3:
@@ -1008,7 +1012,8 @@ class Recognizer(threading.Thread):
         prev, n = getattr(self, "result_votes", (None, 0))
         n = n + 1 if result and result == prev else (1 if result else 0)
         self.result_votes = (result, n)
-        if result and n >= 2 and hist.set_result(result):
+        need = 2 if how == "文字" else 3  # 色だけで決めるときは、より多く続けて同じなら
+        if result and n >= need and hist.set_result(result):
             log.info("対戦結果: %s (%sで判定。自分 %r 金色 %.0f%% / 相手 %r 金色 %.0f%%)", "勝ち" if result == "win" else "負け",
                      how, texts["me"], gold["me"] * 100, texts["opp"], gold["opp"] * 100)
             self.state.status["last_result"] = "勝ち" if result == "win" else "負け"
