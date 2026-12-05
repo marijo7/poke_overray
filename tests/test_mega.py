@@ -136,3 +136,43 @@ class TestMega(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FixedChamp:
+    """決まった一致度を返す、Champions の画像との比較の代わり"""
+    def __init__(self, scores):
+        self.scores = scores
+
+    def path(self, k):
+        return k in self.scores
+
+    def available(self, keys=None):
+        return [k for k in (keys if keys is not None else self.scores) if k in self.scores]
+
+    def rank(self, crop, keys, use_edges=True):
+        return sorted(((k, self.scores[k], self.scores[k]) for k in keys if k in self.scores), key=lambda t: -t[1])
+
+
+class TestShinyMega(unittest.TestCase):
+    """実測 (色違いのボーマンダ): 通常の色の画像ではメガ 0.29 > 通常 0.25 と出るが、色違いの画像では通常 0.32 > メガ 0.23"""
+    def setUp(self):
+        from overlay.icons import IconDB
+        from overlay.recognizer import Recognizer, State
+        from overlay.usage import UsageDB
+        import tempfile
+        from pathlib import Path
+        self.rec = Recognizer(State(UsageDB(Path(tempfile.mkdtemp()) / "u.json"), [], IconDB(Path(tempfile.mkdtemp()))),
+                              lambda: {})
+        self.rec.champ_key = lambda sp: "Salamence"
+        self.face = Image.new("RGB", (40, 40))
+
+    def test_shiny_is_not_mega(self):
+        self.rec.champ = FixedChamp({"Salamence": 0.25, "Salamence-Mega": 0.29})
+        self.rec.champ_shiny = FixedChamp({"Salamence": 0.32, "Salamence-Mega": 0.23})
+        self.assertIsNone(self.rec.mega_by_champion(self.face, "ボーマンダ", ["Salamence-Mega"]))
+
+    def test_real_mega_still_detected(self):
+        # 本物のメガシンカ (実測のメガフラエッテと同じ形): 色違いの画像の方が近くないので色違い扱いにしない
+        self.rec.champ = FixedChamp({"Salamence": 0.41, "Salamence-Mega": 0.47})
+        self.rec.champ_shiny = FixedChamp({"Salamence": 0.38, "Salamence-Mega": 0.25})
+        self.assertEqual(self.rec.mega_by_champion(self.face, "ボーマンダ", ["Salamence-Mega"]), "Salamence-Mega")

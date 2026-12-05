@@ -19,6 +19,7 @@ Pikalytics は毎日 config.json の usage.update_hour_utc (既定 5 = 日本時
 """
 import argparse
 import datetime
+import io
 import json
 import re
 import sys
@@ -29,6 +30,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+
+from PIL import Image  # noqa: E402
 
 from overlay.config import load_config  # noqa: E402
 from overlay.names import format_spread, nature_info, showdown_to_ja, translate  # noqa: E402
@@ -151,6 +154,39 @@ def fetch_type_icons(delay=0.2):
         time.sleep(delay)
     if got:
         print(f"タイプアイコンを取得しました ({got} 種)")
+
+
+def fetch_shiny_icons(roster, delay=0.1):
+    """メガシンカできるポケモンの色違いの画像 (通常の姿とメガシンカ後。PokeAPI の HOME の画像) を取得する。
+    データ元には色違いの画像が無いので、メガシンカの判定で色違いを見分けるのに使う。手元に無いものだけ取り、
+    高さ 128px に縮めて保存する (1 枚 10KB 前後)。"""
+    from overlay.names import mega_forms_of, resolve
+    d = ICON_DIR / "shiny"
+    d.mkdir(parents=True, exist_ok=True)
+    keys = []
+    for k in roster:
+        megas = mega_forms_of(k)
+        if megas:
+            keys += [k, *megas]
+    got = 0
+    for k in dict.fromkeys(keys):
+        p = d / f"{k}.png"
+        sid = (resolve(k) or {}).get("sprite")
+        if p.exists() or not sid:
+            continue
+        url = f"https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/shiny/{str(sid).rstrip('f')}.png"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                img = Image.open(io.BytesIO(r.read())).convert("RGBA")
+        except Exception:
+            continue  # 色違いの画像が無いポケモンもある
+        img.thumbnail((128, 128))
+        img.save(p)
+        got += 1
+        time.sleep(delay)
+    if got:
+        print(f"色違いの画像を取得しました ({got} 枚)")
 
 
 def fetch_champion_icons(roster, delay=0.1):
@@ -309,6 +345,11 @@ def update(source=None, fmt=None, limit=None, delay=0.5, out=None, force=False):
         fetch_type_icons()  # 採用率データが取得済みでも、タイプアイコンが無ければ取る (初回だけ)
     except Exception as e:
         print(f"タイプアイコンを取得できませんでした: {e}")
+    try:  # 色違いの画像も、採用率データが取得済みでも無ければ取る (初回だけ。以後は新しいポケモンの分だけ)
+        if out.exists():
+            fetch_shiny_icons(json.loads(out.read_text(encoding="utf-8")).get("meta", {}).get("roster", []))
+    except Exception as e:
+        print(f"色違いの画像を取得できませんでした: {e}")
     rk, generated = None, None
     if source == "championsbattledata":
         # 順位の一覧 (約 30KB) だけ先に取り、データ元のデータがいつ作られたかを見る
@@ -334,6 +375,10 @@ def update(source=None, fmt=None, limit=None, delay=0.5, out=None, force=False):
             fetch_champion_icons(meta.get("roster", []))
         except Exception as e:  # 画像が取れなくても採用率データは保存する
             print(f"ポケモン画像を取得できませんでした: {e}")
+        try:
+            fetch_shiny_icons(meta.get("roster", []))
+        except Exception as e:
+            print(f"色違いの画像を取得できませんでした: {e}")
     else:
         result, meta = fetch_pikalytics(fmt, limit or 50, delay)
     if not result:

@@ -14,6 +14,7 @@ from PIL import Image
 
 from .capture import create_capture
 from .config import save_config
+from .champ_icons import ICON_DIR as CHAMP_DIR
 from .champ_icons import ChampionIcons
 from .icons import ICON_DIR, IconDB, crop_with_margin
 from .gender import crop as crop_rect
@@ -268,6 +269,7 @@ class Recognizer(threading.Thread):
             log.info("ほとんど同じ顔画像 %d 枚を整理しました", n)
         self.portrait_pending = {}  # region id -> (候補フォルム, 連続回数)
         self.champ = ChampionIcons()  # Champions のポケモン画像 (選出画面のアイコンの推定用)
+        self.champ_shiny = ChampionIcons(CHAMP_DIR / "shiny")  # 色違いの画像 (メガシンカの判定で色違いを見分ける)
         self.pending_nick = {}      # region id -> 未登録ニックネームを続けて読んだ回数
         self.layout_votes = {}      # 他の画面レイアウトで選出画面が読めた回数
         self.region_votes = {}      # 対戦画面の別の名前欄の位置で多く読めた回数
@@ -1158,7 +1160,19 @@ class Recognizer(threading.Thread):
             return None
         scored = {k: (c + e) / 2 for k, c, e in self.champ.rank(outer, [base, *megas])}
         best = max(megas, key=lambda k: scored.get(k, -1))
-        return best if scored.get(best, -1) - scored.get(base, -1) >= 0.04 else None
+        if scored.get(best, -1) - scored.get(base, -1) < 0.04:
+            return None
+        # 色違いのポケモンは、通常の色の画像では「メガシンカ後の方が近い」と出てしまうことがある (実測: 色違いのボーマンダ)。
+        # 色違いの画像 (PokeAPI の HOME の画像) の方が近ければ色違いとみなし、色違いの画像どうしで比べ直す
+        # (実測: 色違いのボーマンダ 通常 0.32 / メガ 0.23。本物のメガフラエッテや通常の色のポケモンは色違い扱いにならない)
+        shiny_keys = [k for k in (base, *megas) if self.champ_shiny.path(k)]
+        if base in shiny_keys and len(shiny_keys) >= 2:
+            sh = {k: (c + e) / 2 for k, c, e in self.champ_shiny.rank(outer, shiny_keys)}
+            if sh.get(base, -1) > scored.get(base, -1):
+                sbest = max((k for k in shiny_keys if k != base), key=lambda k: sh.get(k, -1))
+                if sh.get(base, -1) - sh.get(sbest, -1) >= 0.04:
+                    return None  # 色違いの通常の姿
+        return best
 
     def identify_by_portrait(self, frame, r):
         """ニックネームで名前が分からないとき、名前の横の顔画像を覚えた顔と照合する。
