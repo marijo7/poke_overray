@@ -13,7 +13,7 @@ import uuid
 from collections import defaultdict
 from pathlib import Path
 
-from .names import is_mega, resolve
+from .names import is_mega, mega_forms, resolve
 
 HISTORY_PATH = Path(__file__).resolve().parent.parent / "data" / "history.json"
 
@@ -50,7 +50,7 @@ class History:
             self._drop_empty_current()
             rec = {"id": uuid.uuid4().hex[:10], "started_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
                    "layout": layout, "me": [], "opp": [], "opp_guess": [], "seen": {"me": [], "opp": []},
-                   "mega": {"me": None, "opp": None}, "result": None}
+                   "mega": {"me": None, "opp": None}, "mega_form": {"me": None, "opp": None}, "result": None}
             self.records.append(rec)
             self.current = rec
             self._save()
@@ -81,8 +81,9 @@ class History:
                     rec[side] = keys
                     changed = True
                 for m in members:
-                    if is_mega((resolve(m, usage) or {}).get("key") or "") and rec["mega"][side] != _base_key(m, usage):
-                        rec["mega"][side] = _base_key(m, usage)
+                    mk = (resolve(m, usage) or {}).get("key") or ""
+                    if is_mega(mk) and (rec["mega"][side], rec.setdefault("mega_form", {}).get(side)) != (_base_key(m, usage), mk):
+                        rec["mega"][side], rec["mega_form"][side] = _base_key(m, usage), mk  # メガシンカ後の姿も覚える
                         changed = True
             guess = [_base_key(m, usage) in {_base_key(g, usage) for g in guessed} for m in parties["opp"]
                      if not m.startswith(("icon:", "nick:"))]
@@ -94,8 +95,9 @@ class History:
                 if k not in rec["seen"][side]:
                     rec["seen"][side].append(k)
                     changed = True
-                if is_mega((resolve(ident, usage) or {}).get("key") or "") and rec["mega"][side] != k:
-                    rec["mega"][side] = k
+                mk = (resolve(ident, usage) or {}).get("key") or ""
+                if is_mega(mk) and (rec["mega"][side], rec.setdefault("mega_form", {}).get(side)) != (k, mk):
+                    rec["mega"][side], rec["mega_form"][side] = k, mk
                     changed = True
             if changed:
                 self._dirty_at = self._dirty_at or time.time()
@@ -205,7 +207,7 @@ def summarize(records, usage):
                        "sprite": (resolve(k, usage) or {}).get("sprite")} for k in ks],
           "battles": len(rs), "wins": win(rs), "rate": rate(win(rs), len(rs))} for ks, rs in combos.items()),
         key=lambda x: -x["battles"])[:15]
-    # メガシンカ
+    # メガシンカ (メガシンカ後の姿で表示)
     mega = {}
     for side in ("me", "opp"):
         c = defaultdict(list)
@@ -213,8 +215,30 @@ def summarize(records, usage):
             k = (r.get("mega") or {}).get(side)
             if k:
                 c[k].append(r)
-        mega[side] = sorted(({"key": k, "display": (resolve(k, usage) or {}).get("display") or k,
-                              "sprite": (resolve(k, usage) or {}).get("sprite"), "battles": len(rs),
-                              "rate": rate(win(rs), len(rs))} for k, rs in c.items()), key=lambda x: -x["battles"])
+        rows = []
+        for k, rs in c.items():
+            info = resolve(mega_form_of(rs[-1], side, usage) or k, usage) or {}
+            rows.append({"key": k, "display": info.get("display") or k, "sprite": info.get("sprite"),
+                         "battles": len(rs), "rate": rate(win(rs), len(rs))})
+        mega[side] = sorted(rows, key=lambda x: -x["battles"])
     out["mega"] = mega
     return out
+
+
+def mega_form_of(rec, side, usage):
+    """記録の、メガシンカ後の姿のキー (例: Charizard-Mega-Y)。
+    メガシンカ後の姿を記録していない (以前の版の) 記録は、メガシンカ前のポケモンから決める
+    (メガシンカ先が 1 つならそれ、複数ならメガストーンの採用率がいちばん高いもの)"""
+    form = (rec.get("mega_form") or {}).get(side)
+    if form:
+        return form
+    base = (rec.get("mega") or {}).get(side)
+    if not base:
+        return None
+    info = resolve(base, usage) or {}
+    forms = mega_forms(info.get("species") or "")
+    if len(forms) == 1:
+        return forms[0]
+    entry = usage.get(info.get("key")) if info.get("key") else None
+    rates = {m.get("key"): m.get("pct", 0) for m in (entry or {}).get("mega") or []}
+    return max(forms, key=lambda f: rates.get(f, -1)) if forms else None

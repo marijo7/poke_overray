@@ -75,3 +75,22 @@ class TestHistory(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestMegaForm(unittest.TestCase):
+    def test_mega_form_recorded_and_derived(self):
+        from overlay.history import mega_form_of
+        u = usage()
+        h = History(Path(tempfile.mkdtemp()) / "h.json")
+        st = State(u)
+        h.start("switch")
+        st.set_party("me", ["Charizard", "Garchomp"])
+        st.set_slot("me1", ident="Charizard", side="me")
+        st.set_form("me1", "Charizard-Mega-X")  # メガシンカ
+        h.sync(st)
+        rec = h.list()[0]
+        self.assertEqual(rec["mega"]["me"], "Charizard")
+        self.assertEqual(rec["mega_form"]["me"], "Charizard-Mega-X")
+        self.assertEqual(mega_form_of(rec, "me", u), "Charizard-Mega-X")
+        # メガシンカ後の姿を記録していない (以前の版の) 記録: メガシンカ先が 1 つならそれ
+        self.assertEqual(mega_form_of({"mega": {"opp": "Heatran"}}, "opp", u), "Heatran-Mega")

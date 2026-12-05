@@ -203,7 +203,10 @@
       const keys = members.map((m) => m.key);
       const picked = seen.map((k) => members.find((m) => m.key === k) || { key: k, display: k, sprite: null }).filter((m) => m.sprite);
       const rest = members.filter((m) => !seen.includes(m.key));
-      const pick = picked.length ? picked.map((m) => `<span class="p">${img(m)}${mega === m.key ? '<span class="m" title="メガシンカ">M</span>' : ""}</span>`).join("")
+      // メガシンカしたポケモンは、メガシンカ後の姿の画像にする
+      const pick = picked.length ? picked.map((m) => mega && mega.key === m.key
+          ? `<span class="p">${img(mega)}<span class="m" title="${esc(mega.display)}">M</span></span>`
+          : `<span class="p">${img(m)}</span>`).join("")
         : '<span class="none">選出不明</span>';
       return `<div class="team ${side}"><span class="lab">${lab}</span><span class="pick" title="選出">${pick}</span><span class="rest" title="選出しなかった">${rest.map((m) => img(m)).join("")}</span></div>`;
     };
@@ -214,7 +217,7 @@
       return `<div class="battle"><span class="meta"><span class="when">${when}${r.id === data.current ? '<span class="current">記録中</span>' : ""}</span>
           <span class="res"><button class="${r.result || ""}" data-id="${r.id}" data-res="${r.result || ""}">${resLabel[r.result] || "結果不明"}</button>
           <button class="del" data-del="${r.id}" title="この対戦の記録を消す">削除</button></span></span>
-        <span class="teams">${team("me", "自分", r.me, r.seen.me, r.mega && r.mega.me)}${team("opp", "相手", r.opp, r.seen.opp, r.mega && r.mega.opp)}</span></div>`;
+        <span class="teams">${team("me", "自分", r.me, r.seen.me, (r.mega_view || {}).me)}${team("opp", "相手", r.opp, r.seen.opp, (r.mega_view || {}).opp)}</span></div>`;
     }).join("") : '<div class="empty">まだ記録がありません。選出画面から対戦を始めると自動で記録されます。</div>';
   }
 

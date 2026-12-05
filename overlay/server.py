@@ -140,8 +140,19 @@ def make_handler(app: App):
                 recs = hist.list(days) if hist else []
                 dec = lambda k: {"key": k, "display": (resolve(k, app.usage) or {}).get("display") or k,
                                  "sprite": (resolve(k, app.usage) or {}).get("sprite")}
+                from .history import mega_form_of
+
+                def mega_info(r):  # メガシンカしたポケモン: {side: {key: メガシンカ前, sprite/display: メガシンカ後}}
+                    out_ = {}
+                    for side in ("me", "opp"):
+                        base = (r.get("mega") or {}).get(side)
+                        if base:
+                            info = resolve(mega_form_of(r, side, app.usage) or base, app.usage) or {}
+                            out_[side] = {"key": base, "display": info.get("display") or base, "sprite": info.get("sprite")}
+                    return out_
+
                 out = [dict(r, me=[dec(k) for k in r["me"]], opp=[dec(k) for k in r["opp"]],
-                            seen={s: r["seen"].get(s, []) for s in ("me", "opp")})
+                            seen={s: r["seen"].get(s, []) for s in ("me", "opp")}, mega_view=mega_info(r))
                        for r in reversed(recs)]
                 return self._json({"records": out, "summary": summarize(recs, app.usage),
                                    "current": hist.current["id"] if hist and hist.current else None})
