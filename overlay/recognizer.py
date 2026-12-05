@@ -279,6 +279,7 @@ class Recognizer(threading.Thread):
         self.last_hud_name_try = 0.0
         self.last_hud_learn = 0.0
         self.hud_name_ok = []       # パネルの見本が合わず、名前で対戦画面と確かめた時刻 (直近 60 秒)
+        self.hud_hold_until = 0.0   # 名前で対戦画面と確かめたら、しばらくは対戦画面とみなす
         self.last_mega_at = 0.0     # 最後にメガシンカを検出した時刻 (演出でパネルが隠れることがある)
         self._select_check = (None, False)
         self.last_layout_try = 0.0
@@ -817,6 +818,8 @@ class Recognizer(threading.Thread):
             return True
         # 名前欄の位置が合っていない (別の機種の配置) だけかもしれないので、ときどき別の配置でも確かめる
         now = time.time()
+        if now < self.hud_hold_until:  # 少し前に名前で対戦画面と確かめた
+            return True
         if not cfg.get("regions_fitted") and now - self.last_hud_alt_try >= 3:
             self.last_hud_alt_try = now
             preset = PRESETS.get(layout) or {}
@@ -833,6 +836,7 @@ class Recognizer(threading.Thread):
             if self.names_match_parties(frame, cfg):
                 from .autofit import save_user_templates
                 self.hud_name_ok = [t for t in self.hud_name_ok if now - t < 60] + [now]
+                self.hud_hold_until = now + 5  # 次に名前で確かめるまでの間も対戦画面とみなす
                 # 見本を作り直すのは、何度確かめても合わないとき (60 秒以内に 3 回) だけ (メガシンカ・技の演出などで
                 # 一時的にパネルが隠れた画面から作ると、かえって合わなくなるので)。名前が読めない回があっても数え直さない
                 if len(self.hud_name_ok) >= 3 and now - self.last_mega_at >= 20 and now - self.last_hud_learn >= 60:
@@ -850,11 +854,16 @@ class Recognizer(threading.Thread):
         ok = set()
         for r in cfg["regions"]:
             side = r.get("side", "opp")
-            party = {resolve(m, usage).get("species") for m in self.state.parties.get(side, [])}
+            members = self.state.parties.get(side, [])
+            party = {resolve(m, usage).get("species") for m in members}
+            unknown = any(m.startswith(("icon:", "nick:")) for m in members)  # 選出画面で分からなかった枠がある
             read = self.read_region(frame, r, scale)
             if not read:
                 continue
             sp = read[0] if read[1] >= 0.8 else None
+            if sp and unknown and sp not in party and read[1] >= 0.88:
+                ok.add(side)  # 分からなかった枠のポケモン (はっきり読めたときだけ)
+                continue
             if not sp and read[2]:  # 登録済みのニックネーム
                 nick = self.state.nicknames.match(read[3])
                 sp = resolve(nick, usage).get("species") if nick else None
