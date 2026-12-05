@@ -91,6 +91,16 @@ class TestHistory(unittest.TestCase):
         self.assertTrue(self.h.edit(rid, form={"side": "me", "from": "シャリタツ", "to": "Tatsugiri-Stretchy"}))
         self.assertEqual(self.h.list()[0]["seen"]["me"], ["Tatsugiri-Stretchy"])
 
+    def test_replace_misread_member(self):
+        # パーティに誤検出 (ニンフィア → リーフィア) が入った → 別のポケモンに直す。選出・メガシンカも付いていく
+        self.play(["Leafeon", "Garchomp", "Charizard"], ["Heatran"], ["Leafeon", "Garchomp"], [], "win")
+        rid = self.h.list()[0]["id"]
+        self.assertTrue(self.h.edit(rid, replace={"side": "me", "from": "Leafeon", "to": "Sylveon"}))
+        rec = self.h.list()[0]
+        self.assertEqual((rec["me"], rec["seen"]["me"]), (["Sylveon", "Garchomp", "Charizard"], ["Sylveon", "Garchomp"]))
+        # すでにパーティにいるポケモンには直せない
+        self.assertFalse(self.h.edit(rid, replace={"side": "me", "from": "Sylveon", "to": "Garchomp"}))
+
     def test_seen_fills_unknown_icon_slot(self):
         # 相手のパーティに未登録のアイコン (?) が残ったまま、対戦にヒードランが出てきた → パーティにも選出にも入る
         self.play(["Garchomp"], ["Charizard", "icon:abc", "Kingambit"], ["Garchomp"], ["Heatran", "Charizard"], None)

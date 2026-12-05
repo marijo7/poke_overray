@@ -104,7 +104,10 @@
   .team .pick .gap { width: 1px; align-self: stretch; margin: 4px 4px; background: var(--line); }
   .team .f { position: absolute; left: -3px; top: -3px; font-size: 9px; font-weight: 800; line-height: 12px; padding: 0 2px;
              border-radius: 4px; border: 1px solid var(--line); background: var(--panel); color: var(--sub); cursor: pointer; opacity: 0; }
-  .team .p:hover .f { opacity: 1; }
+  .team .r { position: absolute; right: -3px; top: -3px; font-size: 9px; font-weight: 800; line-height: 12px; padding: 0 2px;
+             border-radius: 4px; border: 1px solid var(--line); background: var(--panel); color: var(--sub); cursor: pointer; opacity: 0; }
+  .team .p:hover .f, .team .p:hover .r { opacity: 1; }
+  .team .r:hover { color: var(--accent); border-color: var(--accent); }
   .team .f:hover { color: var(--accent); border-color: var(--accent); }
   .team .rest { display: flex; gap: 0; }
   .team [data-toggle] { cursor: pointer; border-radius: 6px; }
@@ -239,9 +242,10 @@
       // 「⇄」: 押すと次の姿に (通常 → メガシンカ → 次のフォルム → …)。メガシンカしていれば画像がメガシンカ後の姿になる
       const switchBtn = (m) => states(m).length > 1
         ? `<span class="f" data-form="${r.id}" data-side="${side}" data-key="${esc(m.key)}" title="押すと次の姿に切り替え">⇄</span>` : "";
-      const face = (m, on) => mega && mega.key === m.key
-        ? `<span class="${on ? "p" : "q p"}" ${toggleAttr(r, side, m.key, on)}>${img(mega)}${switchBtn(m)}</span>`
-        : `<span class="${on ? "p" : "q p"}" ${toggleAttr(r, side, m.key, on)}>${img(m)}${switchBtn(m)}</span>`;
+      // 「✎」: 誤検出したポケモンを、名前を入力して別のポケモンに直す
+      const replaceBtn = (m) => `<span class="r" data-replace="${r.id}" data-side="${side}" data-key="${esc(m.key)}" data-name="${esc(m.display)}" title="別のポケモンに直す">✎</span>`;
+      const face = (m, on) => `<span class="${on ? "p" : "q p"}" ${toggleAttr(r, side, m.key, on)}>${
+        img(mega && mega.key === m.key ? mega : m)}${switchBtn(m)}${replaceBtn(m)}</span>`;
       // 先発 (先に出てきた 2 匹) と後発の間に少し隙間を空ける
       const pick = picked.length ? picked.map((m, i) => (i === 2 ? '<span class="gap" title="ここまでが先発"></span>' : "") + face(m, true)).join("")
         : '<span class="none">選出不明</span>';
@@ -277,6 +281,15 @@
       else if (curMega) body.mega = { side, form: null };     // メガシンカをやめる
       if (body.form || body.mega) await post("/api/history/edit", body);
       load();
+      return;
+    }
+    const rp = e.target.closest("[data-replace]");
+    if (rp) {  // 誤検出の修正: 別のポケモンに
+      const name = prompt(`「${rp.dataset.name}」を何のポケモンに直しますか？（ポケモンの名前を入力）`, "");
+      if (name && name.trim()) {
+        await post("/api/history/edit", { id: rp.dataset.replace, replace: { side: rp.dataset.side, from: rp.dataset.key, to: name.trim() } });
+        load();
+      }
       return;
     }
     const t = e.target.closest("[data-toggle]");

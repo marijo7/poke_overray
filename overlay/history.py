@@ -203,6 +203,19 @@ class History:
                     if (rec.get("mega") or {}).get(side) == old:  # メガシンカしていれば、その姿のメガシンカに
                         rec["mega"][side] = new
                         rec.setdefault("mega_form", {})[side] = (mega_forms_of(new) or [None])[0]
+            if "replace" in fields:  # 誤検出したポケモンを別のポケモンに: {"side", "from": 今のキー, "to": 新しいキー}
+                f = fields["replace"] or {}
+                side, old, new = f.get("side"), str(f.get("from") or ""), str(f.get("to") or "")
+                party = rec.get(side) if side in ("me", "opp") else None
+                if not (party and old in party and new) or \
+                        any(_species(k) == _species(new) for k in party if k != old):
+                    return False  # 同じポケモンはパーティに 1 匹まで
+                rec[side] = [new if k == old else k for k in party]
+                rec["seen"][side] = [new if k == old else k for k in rec["seen"][side]]
+                if (rec.get("mega") or {}).get(side) == old:  # メガシンカの記録は、新しいポケモンがメガシンカできなければ外す
+                    megas = mega_forms_of(new)
+                    rec["mega"][side] = new if megas else None
+                    rec.setdefault("mega_form", {})[side] = megas[0] if megas else None
             if "mega" in fields:  # メガシンカの修正: {"side": "me"/"opp", "form": メガシンカ後の姿 or null}
                 m = fields["mega"] or {}
                 side, form = m.get("side"), m.get("form")

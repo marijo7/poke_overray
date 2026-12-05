@@ -344,12 +344,27 @@ def make_handler(app: App):
                          layout_label=PRESETS.get(app.cfg.get("layout"), {}).get("label", ""))
                 return self._json(r)
             if path == "/api/history/edit":  # 勝敗の付け直し {id, result: win/lose/null} / メモ {id, note}
-                fields = {k: body[k] for k in ("result", "note", "seen", "mega", "form") if k in body}
+                fields = {k: body[k] for k in ("result", "note", "seen", "mega", "form", "replace") if k in body}
+                from .names import resolve
+                if isinstance(fields.get("replace"), dict):  # 入力された名前 (日本語名・キー) → 採用率データのキー
+                    rp = dict(fields["replace"])
+                    name = str(rp.get("to") or "").strip()
+                    info = resolve(name, app.usage) or {}
+                    roster = app.usage.roster()
+                    key = info.get("key") if info.get("key") in roster else next(  # 姿が分からなければ通常の姿 (後で ⇄ で直せる)
+                        (k for k in sorted(roster, key=lambda k: "-" in k)
+                         if (resolve(k, app.usage) or {}).get("species") == info.get("species")), None)
+                    if not name or not info.get("species") or not key:
+                        return self._json({"ok": False, "error": f"「{name}」というポケモンが見つかりません"})
+                    rp["to"] = key
+                    fields["replace"] = rp
                 try:
                     ok = app.state.history is not None and app.state.history.edit(str(body.get("id", "")), **fields)
                 except OSError as e:
                     return self._json({"ok": False, "error": f"保存できませんでした: {e}"})
-                return self._json({"ok": bool(ok), "error": None if ok else "その対戦の記録が見つかりません"})
+                err = ("直せませんでした (そのポケモンはすでにパーティにいます)" if "replace" in fields
+                       else "その対戦の記録が見つかりません")
+                return self._json({"ok": bool(ok), "error": None if ok else err})
             if path == "/api/history/delete":
                 try:
                     ok = app.state.history is not None and app.state.history.delete(str(body.get("id", "")))
