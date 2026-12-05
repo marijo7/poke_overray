@@ -316,11 +316,12 @@
     season = e.target.value; days = 0; savePeriod();
     load();
   });
+  const seasonLabel = (t) => String(t ?? "").replace(/\bM-?(\d+)\b/g, "M-$1");  // シーズンの正式な表記 (M9 → M-9)
   const md = (d) => d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : "";
   function renderSeasons(list, chosen) {
     const sel = $("season");
     sel.innerHTML = '<option value="">シーズン</option>' + list.map((x) =>
-      `<option value="${esc(x.name)}">${esc(x.name)}${x.current ? "（今）" : ""}  ${md(x.start)}〜${md(x.end)}</option>`).join("");
+      `<option value="${esc(x.name)}">${esc(seasonLabel(x.name))}${x.current ? "（今）" : ""}  ${md(x.start)}〜${md(x.end)}</option>`).join("");
     sel.value = chosen || "";
     sel.classList.toggle("on", !!chosen);
   }

@@ -195,7 +195,7 @@
           ${p.mega.length > 1 ? "(" + p.mega.map((m) => esc(megaLabel(m, p)) + " " + m.pct.toFixed(0) + "%").join(" / ") + ")" : ""}</div>`
         : `<div class="mega">&nbsp;</div>`);
     const abilities = slot.mega && slot.form_abilities.length ? slot.form_abilities.map((n) => ({ name: n, pct: 100 })) : p.abilities;
-    const credit = meta && meta.source ? `データ: ${esc(meta.source)} ${esc(meta.format || "")} ${esc(meta.data_date || "")}` : "";
+    const credit = meta && meta.source ? `データ: ${esc(meta.source)} ${esc(String(meta.format || "").replace(/\bM-?(\d+)\b/g, "M-$1"))} ${esc(meta.data_date || "")}` : "";
     return `
       <div class="head">${img(slot)}<div class="title"><div class="name">${esc(slot.display || p.display || slot.species || "")}&nbsp;</div><div class="rank">${rank}&nbsp;</div></div></div>
       ${megaLine}

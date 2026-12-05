@@ -167,7 +167,7 @@ def fetch_seasons(names, fmt="Doubles"):
     if [old.get(s["name"]) for s in seasons] != seasons:
         SEASONS_PATH.parent.mkdir(parents=True, exist_ok=True)
         SEASONS_PATH.write_text(json.dumps(new, ensure_ascii=False, indent=1), encoding="utf-8")
-        print(f"シーズンの期間を更新しました (今のシーズン: {current})")
+        print(f"シーズンの期間を更新しました (今のシーズン: {re.sub(r'^M(\d+)$', r'M-\1', current)})")
 
 
 TYPE_NAMES = ["Normal", "Fire", "Water", "Electric", "Grass", "Ice", "Fighting", "Poison", "Ground", "Flying",
