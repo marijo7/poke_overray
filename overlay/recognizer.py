@@ -250,6 +250,8 @@ class State:
 
 
 class Recognizer(threading.Thread):
+    MY_SURE = 0.9  # 自分のポケモンの名前がこれ以上の確かさで読めたら読み直さない (名前の一部だけ (0.88) や似た名前は読み直す)
+
     def __init__(self, state: State, get_config):
         super().__init__(daemon=True)
         self.state = state
@@ -260,6 +262,7 @@ class Recognizer(threading.Thread):
         self.last_preview_seen = 0.0
         self.battle_no = 0
         self.preview_opp, self.preview_my = [], []
+        self.preview_my_score = []  # 自分のポケモンの名前の読み取りの確かさ (低いものは読み直す)
         # 体力バー横の顔画像 (メガシンカ判定用)。種族ごとに「通常」と「メガシンカ後」の見た目を覚える
         self.portraits = IconDB(ICON_DIR.parent / "portraits")
         n = self.portraits.dedupe(lambda it: (self._portrait_group(it["key"]), self._portrait_side(it)),
@@ -559,6 +562,7 @@ class Recognizer(threading.Thread):
             self.pending.clear()
             self.battle_no += 1
             self.preview_opp, self.preview_my = [None] * n, [None] * n
+            self.preview_my_score = [0.0] * n
             self.my_icon_cache = {}
             self.state.status["battle"] = f"{self.battle_no} 戦目 ({reason})"
             if self.state.history is not None:
@@ -612,13 +616,24 @@ class Recognizer(threading.Thread):
 
         # 自分: 名前を OCR
         if pv.get("auto_my_party", True):
+            if len(self.preview_my_score) != n:
+                self.preview_my_score = [1.0 if m else 0.0 for m in self.preview_my] + [0.0] * (n - len(self.preview_my))
             for i in range(n):
-                if self.preview_my[i] and not self.preview_my[i].startswith("nick:"):
+                cur = self.preview_my[i]
+                if cur and not cur.startswith("nick:") and self.preview_my_score[i] >= self.MY_SURE:
                     continue  # 特定済み (未登録ニックネームは、登録されたら性別も含めて決め直す)
                 texts = self._ocr_rect(frame, _lerp(pv["my_first"], pv["my_last"], i, n), scale)
                 text = " ".join(texts)
-                sp, _ = self.matcher.match(text) if texts else (None, 0)
+                sp, score = self.matcher.match(text) if texts else (None, 0)
                 self.state.debug[f"my{i}"] = {"text": text, "match": sp}  # 設定画面の「選出画面の読み取り結果」用
+                if cur and not cur.startswith("nick:"):
+                    # 名前の一部だけ読めたなど、確かさの低い読み取り (「ーフィア」→ リーフィア) は、
+                    # より確かに読めたときに置き換える (1 回の読み違いでパーティが決まってしまわないように)
+                    if not sp or score <= self.preview_my_score[i]:
+                        continue
+                    if resolve(sp, self.state.usage)["species"] != resolve(cur, self.state.usage)["species"]:
+                        log.info("自分のポケモンを読み直し: %s → %s (%.2f)", resolve(cur, self.state.usage)["display"], sp, score)
+                    self.preview_my_score[i] = score
                 g = (detect_gender(crop_rect(frame, _lerp(pv["my_gender_first"], pv["my_gender_last"], i, n)))
                      if pv.get("my_gender_first") else None)
                 if not sp and texts:
@@ -626,6 +641,7 @@ class Recognizer(threading.Thread):
                     if nick:
                         nsp = resolve(nick, self.state.usage)["species"]
                         self.preview_my[i] = with_gender(nick.split("#")[0], nsp, g, self.state.usage)
+                        self.preview_my_score[i] = 1.0
                         continue
                     if looks_like_name(text):
                         # 未登録のニックネーム → 名前の右の絵を Champions の画像と比べる。はっきり分かれば自動で登録
@@ -634,6 +650,7 @@ class Recognizer(threading.Thread):
                             key = with_gender(guess, resolve(guess, self.state.usage)["species"], g, self.state.usage)
                             self.state.nicknames.set(text, key, auto=True)
                             self.preview_my[i] = key
+                            self.preview_my_score[i] = 1.0
                             log.info("ニックネーム「%s」を絵から %s と判定して登録", clean_nick(text),
                                      resolve(key, self.state.usage)["display"])
                             continue
@@ -642,6 +659,7 @@ class Recognizer(threading.Thread):
                         continue
                 if sp:
                     sp = with_gender(sp, sp, g, self.state.usage)
+                    self.preview_my_score[i] = score
                 self.preview_my[i] = sp
             mine = [m for m in self.preview_my if m]
             if len(mine) >= n - 2 and mine != self.state.parties["me"]:

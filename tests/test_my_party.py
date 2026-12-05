@@ -1,0 +1,69 @@
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from PIL import Image
+
+from overlay.history import History
+from overlay.names import NameMatcher, resolve
+from overlay.recognizer import Recognizer, State
+from overlay.usage import UsageDB
+
+
+class TestMyPartyRead(unittest.TestCase):
+    """選出画面の自分のポケモンの名前: 一部だけ読めた (確かさの低い) 読み取りは、確かに読めたら置き換える"""
+
+    def make(self, reads):
+        u = UsageDB()
+        st = State(u)
+        st.icons = None
+        rec = Recognizer.__new__(Recognizer)
+        rec.state, rec.battle_no, rec.pending, rec.my_icon_cache = st, 1, {}, {}
+        rec.preview_opp, rec.preview_my, rec.preview_my_score = [None] * 6, [None] * 6, [0.0] * 6
+        rec.battle_seen, rec.last_preview_seen = False, time.time()
+        rec.opp_icons_changed = lambda *a: False
+        rec.champ = type("NoChamp", (), {"available": lambda self, *a: False})()  # 画像の比較は使わない
+        names = sorted({resolve(k, u).get("species") for k in u.roster()} - {None})
+        rec.matcher = NameMatcher(names, min_ratio=0.72)
+        self.reads = reads  # 枠ごとの、フレームごとの読み取り結果
+        self.frame_no = 0
+
+        def ocr(frame, r, scale):
+            i = round((r["y"] - 0.1) / 0.1)
+            seq = self.reads[i]
+            return [seq[min(self.frame_no, len(seq) - 1)]]
+        rec._ocr_rect = ocr
+        return rec, st
+
+    def run_frames(self, rec, frames):
+        pv = {"count": 6, "auto_my_party": True,
+              "opp_first": {"x": 0.8, "y": 0.1, "w": 0.05, "h": 0.05}, "opp_last": {"x": 0.8, "y": 0.6, "w": 0.05, "h": 0.05},
+              "my_first": {"x": 0.1, "y": 0.1, "w": 0.1, "h": 0.05}, "my_last": {"x": 0.1, "y": 0.6, "w": 0.1, "h": 0.05}}
+        cfg = {"layout": "phone"}
+        import overlay.recognizer as R
+        saved = R.save_config
+        R.save_config = lambda c: None
+        try:
+            for self.frame_no in range(frames):
+                rec.process_preview(Image.new("RGB", (200, 100)), cfg, pv, 1.0)
+        finally:
+            R.save_config = saved
+
+    def test_partial_read_is_replaced(self):
+        names = ["ガブリアス", "ボーマンダ", "シャリタツ", "ヘイラッシャ", "ドドゲザン"]
+        rec, st = self.make([[n] for n in names] + [["ーフィア", "ニンフィア"]])
+        self.run_frames(rec, 1)
+        self.assertEqual(resolve(st.parties["me"][-1], st.usage)["species"], "リーフィア")  # 1 回目は読み違い
+        self.run_frames(rec, 2)
+        self.assertEqual(resolve(st.parties["me"][-1], st.usage)["species"], "ニンフィア")  # はっきり読めたら直る
+
+    def test_sure_read_is_not_replaced(self):
+        rec, st = self.make([["ガブリアス", "ガブリアス"], ["ボーマンダ", "ボーマンダ"], ["シャリタツ"], ["ヘイラッシャ"],
+                             ["ドドゲザン"], ["ニンフィア", "ーフィア"]])
+        self.run_frames(rec, 2)
+        self.assertEqual(resolve(st.parties["me"][-1], st.usage)["species"], "ニンフィア")
+
+
+if __name__ == "__main__":
+    unittest.main()
