@@ -94,6 +94,23 @@ class TestGenderedMega(unittest.TestCase):
         self.assertEqual(resolve("Indeedee-F")["display"], "イエッサン(♀)")
 
 
+class TestTatsugiri(unittest.TestCase):
+    def test_forms_and_megas(self):
+        from overlay.names import mega_forms_of
+        self.assertEqual(resolve("Tatsugiri")["display"], "シャリタツ(そったすがた)")
+        self.assertEqual(resolve("Tatsugiri-Droopy")["display"], "シャリタツ(たれたすがた)")
+        self.assertEqual(resolve("Tatsugiri-Stretchy")["display"], "シャリタツ(のびたすがた)")
+        self.assertEqual(resolve("Tatsugiri-Droopy-Mega")["display"], "メガシャリタツ(たれたすがた)")
+        # メガシンカ先はそのフォルムのものだけ
+        self.assertEqual(mega_forms_of("Tatsugiri-Droopy"), ["Tatsugiri-Droopy-Mega"])
+        self.assertEqual(mega_forms_of("Tatsugiri"), ["Tatsugiri-Curly-Mega"])
+        self.assertEqual(mega_forms_of("Charizard"), ["Charizard-Mega-X", "Charizard-Mega-Y"])
+
+    def test_other_form_names_in_japanese(self):
+        self.assertEqual(resolve("Lycanroc-Dusk")["display"], "ルガルガン(たそがれ)")
+        self.assertEqual(resolve("Toxtricity-Low-Key")["display"], "ストリンダー(ローなすがた)")
+
+
 class TestPartialName(unittest.TestCase):
     def test_partial_katakana_is_unique_name(self):
         """名前の左が欠けて読めた (「マンダ９選」) → 1 匹にしか含まれない並びならそのポケモン"""

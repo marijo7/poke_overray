@@ -26,11 +26,15 @@ class UsageDB:
             self.entries = {e["key"]: e for e in data.get("pokemon", [])}
             stones = set(load_names().get("mega_stones", []))
             for e in self.entries.values():
+                # 表示名は今の辞書で付け直す (取得したときより後にフォルム名の日本語訳を足した場合のため)
+                disp, sp = showdown_to_ja(e["key"])
+                if sp and sp == e.get("species") and disp and not any("a" <= c.lower() <= "z" for c in disp):
+                    e["display"] = disp
                 # 持ち物のメガストーン → メガシンカ率 (どのメガシンカか別)
                 megas = []
                 for it in e.get("items", []):
                     if it.get("en") in stones:
-                        form = mega_form_for_stone(e["species"], it["en"])
+                        form = mega_form_for_stone(e["species"], it["en"], e["key"])
                         if form:
                             megas.append({"key": form, "display": showdown_to_ja(form)[0], "pct": it["pct"]})
                 e["mega"] = megas

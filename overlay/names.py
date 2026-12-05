@@ -22,10 +22,17 @@ _FORM_JA = {
     "Wash": "ウォッシュ", "Heat": "ヒート", "Frost": "フロスト", "Fan": "スピン", "Mow": "カット",
     "F": "♀", "M": "♂", "Female": "♀", "Male": "♂", "Therian": "れいじゅう", "Eternal": "えいえんのはな", "Bloodmoon": "アカツキ",
     "Hearthflame": "かまどのめん", "Wellspring": "いどのめん", "Cornerstone": "いしずえのめん",
-    "Four": "4ひきかぞく", "Three": "3びきかぞく", "Fancy": "",  # ビビヨンの模様は対戦に関係しないので省く "Dusk": "たそがれ",
-    "Midnight": "まよなか", "Midday": "まひる", "Aqua": "ウォーター", "Blaze": "ブレイズ", "Combat": "コンバット",
+    "Four": "4ひきかぞく", "Three": "3びきかぞく",
+    "Fancy": "",  # ビビヨンの模様は対戦に関係しないので省く
+    "Dusk": "たそがれ", "Midnight": "まよなか", "Midday": "まひる", "Aqua": "ウォーター", "Blaze": "ブレイズ", "Combat": "コンバット",
     "Shield": "シールド", "Blade": "ブレード", "Origin": "オリジン", "Incarnate": "けしん",
+    "Curly": "そったすがた", "Droopy": "たれたすがた", "Stretchy": "のびたすがた",  # シャリタツ
+    "Bond": "きずなへんげ", "Low-Key": "ローなすがた", "Amped": "ハイなすがた",
+    "Green": "グリーンフェザー", "Blue": "ブルーフェザー", "Yellow": "イエローフェザー", "White": "ホワイトフェザー",
 }
+
+# フォルム名の付かない基本の姿にも、見分けるためにフォルム名を付けるポケモン (データ上 Tatsugiri = そったすがた)
+_DEFAULT_FORM = {"Tatsugiri": "Curly", "Toxtricity": "Amped", "Lycanroc": "Midday", "Squawkabilly": "Green"}
 
 
 def normalize(text: str) -> str:
@@ -88,6 +95,8 @@ def showdown_to_ja(name: str):
     """Showdown 形式の名前を (表示名, 種族の日本語名) に変換。"""
     base, form = split_showdown_name(name)
     ja = species_ja(base)
+    if not form and base in _DEFAULT_FORM:
+        form = [_DEFAULT_FORM[base]]
     if not form:
         return ja, ja
     if form[0] == "Mega":
@@ -95,7 +104,12 @@ def showdown_to_ja(name: str):
     if len(form) >= 2 and form[1] == "Mega" and form[0] in ("M", "F", "Male", "Female"):
         # メガニャオニクス: 内部ではオス・メス別のフォルムだが、見た目も能力も同じなので性別は付けない
         return "メガ" + ja, ja
-    label = "-".join(x for x in (_FORM_JA.get(f, f) for f in form) if x)
+    if len(form) >= 2 and form[-1] == "Mega":
+        # フォルムごとに別のメガシンカ (メガシャリタツ: Tatsugiri-Droopy-Mega → メガシャリタツ(たれたすがた))
+        label = "-".join(x for x in (_FORM_JA.get(f, f) for f in form[:-1]) if x)
+        return "メガ" + ja + (f"({label})" if label else ""), ja
+    whole = "-".join(form)  # 'Low-Key' のようにハイフンを含むフォルム名
+    label = _FORM_JA[whole] if whole in _FORM_JA else "-".join(x for x in (_FORM_JA.get(f, f) for f in form) if x)
     return (f"{ja}({label})" if label else ja), ja
 
 
@@ -303,6 +317,8 @@ def mega_forms(species_ja: str):
         elif len(form) >= 2 and form[0] == "Male" and form[1] == "Mega" and species_ja == species_ja_of(base):
             # メガニャオニクス: オス・メスで見た目も能力も同じなので 1 つにまとめる (データ元の呼び方 Meowstic-M-Mega)
             out.append(f"{base}-M-Mega")
+        elif len(form) == 2 and form[1] == "Mega" and form[0] not in ("Female", "Male") and species_ja == species_ja_of(base):
+            out.append(f"{base}-{form[0]}-Mega")  # フォルムごとのメガシンカ (Tatsugiri-Droopy-Mega)
     return sorted(out)
 
 
@@ -314,9 +330,22 @@ def is_mega(key: str) -> bool:
     return bool(key) and "-Mega" in key
 
 
-def mega_form_for_stone(species_ja: str, stone_en: str):
-    """メガストーン → メガシンカ後のフォルム。例: Charizardite Y → Charizard-Mega-Y"""
-    forms = mega_forms(species_ja)
+def mega_forms_of(key: str):
+    """そのポケモン (フォルムまで) がメガシンカしたときの候補。フォルムごとに別のメガシンカがあれば、そのフォルムのものだけ
+    (例: Tatsugiri-Droopy → [Tatsugiri-Droopy-Mega]、Tatsugiri → [Tatsugiri-Curly-Mega])"""
+    base, form = split_showdown_name(key.split("#")[0])
+    forms = mega_forms(species_ja_of(base))
+    per_form = [f for f in forms if len(split_showdown_name(f)[1]) == 2 and split_showdown_name(f)[1][0] not in ("M", "F")]
+    if not per_form:
+        return forms
+    mine = (form[0] if form else _DEFAULT_FORM.get(base))
+    return [f for f in per_form if split_showdown_name(f)[1][0] == mine] or forms
+
+
+def mega_form_for_stone(species_ja: str, stone_en: str, key: str = None):
+    """メガストーン → メガシンカ後のフォルム。例: Charizardite Y → Charizard-Mega-Y
+    key (採用率データのキー) があれば、そのフォルムのメガシンカ (Tatsugiri-Droopy → Tatsugiri-Droopy-Mega)"""
+    forms = mega_forms_of(key) if key else mega_forms(species_ja)
     suffix = stone_en.rsplit(" ", 1)[-1] if stone_en[-2:-1] == " " else ""
     for f in forms:
         if (suffix and f.endswith("-Mega-" + suffix)) or (not suffix and f.endswith("-Mega")):

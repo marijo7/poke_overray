@@ -19,7 +19,7 @@ from .icons import ICON_DIR, IconDB, crop_with_margin
 from .gender import crop as crop_rect
 from .gender import detect_gender
 from .names import (NameMatcher, base_stats, form_abilities_ja, gender_variant, is_mega, loose, mega_forms,
-                    normalize, resolve, type_name_ja, types_of, with_gender)
+                    mega_forms_of, normalize, resolve, type_name_ja, types_of, with_gender)
 from .nicknames import NicknameDB, clean_nick, looks_like_name, nick_key
 from .type_icons import TypeIcons
 from .ocr import create_ocr, preprocess
@@ -756,6 +756,7 @@ class Recognizer(threading.Thread):
         g = (detect_gender(crop_rect(frame, _lerp(pv["opp_gender_first"], pv["opp_gender_last"], i, n)))
              if frame is not None and pv.get("opp_gender_first") else None)
         if guess:
+            guess = self.pick_form_by_image(outer, guess)  # シャリタツのような姿違いのフォルム
             guess = with_gender(guess, resolve(guess, usage)["species"], g, usage)
         self.state.icon_guess[uid] = {"types": types or [], "cands": cands, "guess": guess, "by": by}
         log.info("相手%d: %s → 候補 %s%s", i + 1,
@@ -870,8 +871,13 @@ class Recognizer(threading.Thread):
                 # 性別でデータが違うポケモン (イエッサン等) は、名前の横の ♀/♂ でどちらか決める
                 gender = detect_gender(crop_rect(frame, r["gender"])) if r.get("gender") else None
                 base = hint if hint and resolve(hint, self.state.usage).get("has_data") else species
-                # 名前欄にはフォルムが出ない (ロトム・ヒスイのすがた等)。選出画面のパーティで分かっていればそのフォルム
-                base = self.party_form(r.get("side", "opp"), species) or base
+                # 名前欄にはフォルムが出ない (ロトム・シャリタツ等)。選出画面のパーティで分かっていればそのフォルム、
+                # 分からなければ (途中から起動した等) 顔画像を Champions の画像と比べて決める
+                pf = self.party_form(r.get("side", "opp"), species)
+                if pf:
+                    base = pf
+                elif r.get("portrait") and not hint:
+                    base = self.pick_form_by_image(crop_with_margin(frame, r["portrait"])[0], base)
                 ident = with_gender(base.split("#")[0], species, gender, self.state.usage)  # 性別 (データ違い・見た目違い)
                 gkey = ident if ident != species else None
                 changed = current is None or current["species"] != species
@@ -953,6 +959,28 @@ class Recognizer(threading.Thread):
         if result and n >= 2 and hist.set_result(result):
             log.info("対戦結果: %s (自分 %r / 相手 %r)", "勝ち" if result == "win" else "負け", texts["me"], texts["opp"])
             self.state.status["last_result"] = "勝ち" if result == "win" else "負け"
+
+    def pick_form_by_image(self, crop, key):
+        """姿の違うフォルムが Champions で使えるポケモン (シャリタツ等) は、絵を Champions の画像と比べてフォルムを決める。
+        性別で違うもの (イエッサン等) は ♀/♂ マークで決めるので対象外。決まらなければ key のまま。"""
+        usage = self.state.usage
+        info = resolve(key, usage) or {}
+        species = info.get("species")
+        if not species or crop is None:
+            return key
+        forms = list(dict.fromkeys(k for k in usage.roster() if resolve(k, usage).get("species") == species))
+        if len(forms) < 2 or any(k.endswith(("-F", "-M")) for k in forms):
+            return key
+        avail = self.champ.available(forms)
+        if len(avail) < 2:
+            return key
+        ranked = sorted((((c + e) / 2), k) for k, c, e in self.champ.rank(crop, avail))[::-1]
+        if len(ranked) >= 2 and ranked[0][0] - ranked[1][0] >= 0.03:
+            if ranked[0][1] != info.get("key"):
+                log.info("%s の姿を絵で判定: %s (%.2f / 次点 %.2f)", species, resolve(ranked[0][1], usage)["display"],
+                         ranked[0][0], ranked[1][0])
+            return ranked[0][1]
+        return key
 
     def party_form(self, side, species):
         """パーティ (選出画面) の中の、この種族のポケモンの登録 (フォルム・性別つき。例: Rotom-Wash)。無ければ None"""
@@ -1082,7 +1110,7 @@ class Recognizer(threading.Thread):
         if not slot or not slot.get("species"):
             return
         species = slot["species"]
-        forms = mega_forms(species)
+        forms = mega_forms_of(resolve(slot["ident"], self.state.usage).get("key") or slot["ident"])
         if not forms:
             return  # メガシンカしないポケモンは判定不要 (負荷もかけない)
         if is_mega(slot["ident"]):
