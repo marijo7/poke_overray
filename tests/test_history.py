@@ -240,3 +240,27 @@ class TestSeasonFilter(unittest.TestCase):
             self.assertEqual(calls, [])
         finally:
             uu.get_json, uu.SEASONS_PATH = saved, saved_path
+
+
+class TestResultByColor(unittest.TestCase):
+    def test_gold_side_wins_when_text_unreadable(self):
+        """文字が読めなくても、「WIN」の金色が多い側を勝ちとする"""
+        from PIL import Image, ImageDraw
+        from overlay.recognizer import Recognizer
+
+        class NoText:
+            default_scale = 2.0
+
+            def recognize(self, img):
+                return []
+        st = State(usage())
+        st.history = History(Path(tempfile.mkdtemp()) / "h.json")
+        rec = st.history.start("switch")
+        rec["seen"]["me"].append("Garchomp")
+        r = Recognizer(st, lambda: {})
+        r.ocr, r.battle_seen = NoText(), True
+        img = Image.new("RGB", (1920, 1080), (30, 30, 60))
+        ImageDraw.Draw(img).rectangle((1150, 600, 1650, 760), fill=(240, 220, 60))  # 右 (相手) に金色の「WIN」
+        for _ in range(2):
+            r.check_result(img, {}, 1.0)
+        self.assertEqual(st.history.list()[0]["result"], "lose")

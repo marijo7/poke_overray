@@ -944,21 +944,39 @@ class Recognizer(threading.Thread):
             return
         regions = (cfg.get("result_regions") or self.RESULT_REGIONS)
         W, H = frame.size
-        lose = {}
-        texts = {}
+        # 文字を読む大きさ: RapidOCR は高さ 48px で十分だが、Windows の文字認識は小さいと読めないので大きめに
+        th = 48 if getattr(self.ocr, "default_scale", 2.0) <= 1 else 120
+        lose, texts, gold = {}, {}, {}
         for side in ("me", "opp"):
             r = regions[side]
             crop = frame.crop((int(r["x"] * W), int(r["y"] * H), int((r["x"] + r["w"]) * W), int((r["y"] + r["h"]) * H)))
-            crop = crop.resize((max(1, round(crop.width * 48 / crop.height)), 48), Image.BILINEAR)
+            gold[side] = self.gold_ratio(crop)
+            crop = crop.resize((max(1, round(crop.width * th / crop.height)), th), Image.BILINEAR)
             texts[side] = " ".join(self.ocr.recognize(crop))
             lose[side] = self.is_lose(texts[side])
         result = "win" if lose["opp"] and not lose["me"] else "lose" if lose["me"] and not lose["opp"] else None
+        how = "文字"
+        if result is None:
+            # 文字が読めなかったら色で: 「WIN」の側は文字と麦の穂の飾りが金色 (実測: 勝った側 約 10%、負けた側 2% 以下。
+            # 対戦画面・選出画面・メニュー等は、片側だけがこれほど金色になることは無かった)
+            if gold["me"] >= 0.07 and gold["opp"] <= gold["me"] / 3:
+                result, how = "win", "色"
+            elif gold["opp"] >= 0.07 and gold["me"] <= gold["opp"] / 3:
+                result, how = "lose", "色"
         prev, n = getattr(self, "result_votes", (None, 0))
         n = n + 1 if result and result == prev else (1 if result else 0)
         self.result_votes = (result, n)
         if result and n >= 2 and hist.set_result(result):
-            log.info("対戦結果: %s (自分 %r / 相手 %r)", "勝ち" if result == "win" else "負け", texts["me"], texts["opp"])
+            log.info("対戦結果: %s (%sで判定。自分 %r 金色 %.0f%% / 相手 %r 金色 %.0f%%)", "勝ち" if result == "win" else "負け",
+                     how, texts["me"], gold["me"] * 100, texts["opp"], gold["opp"] * 100)
             self.state.status["last_result"] = "勝ち" if result == "win" else "負け"
+
+    @staticmethod
+    def gold_ratio(img):
+        """金色 (結果画面の「WIN」の文字・麦の穂) の画素の割合"""
+        a = np.asarray(img.convert("RGB"), dtype=np.int16)
+        r, g, b = a[..., 0], a[..., 1], a[..., 2]
+        return float(((r > 200) & (g > 170) & (b < 110) & (r - b > 110)).mean()) if a.size else 0.0
 
     def pick_form_by_image(self, crop, key):
         """姿の違うフォルムが Champions で使えるポケモン (シャリタツ等) は、絵を Champions の画像と比べてフォルムを決める。
