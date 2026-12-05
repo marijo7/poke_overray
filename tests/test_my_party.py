@@ -100,3 +100,36 @@ class TestLearnMyForm(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestHudRelearn(unittest.TestCase):
+    """パネルの見本の作り直し: 1 回合わないだけでは作り直さない (メガシンカ直後も作り直さない)"""
+
+    def test_relearn_only_after_repeated_mismatch(self):
+        import overlay.autofit as A
+        rec = Recognizer.__new__(Recognizer)
+        rec.state = State(UsageDB())
+        rec.last_hud_alt_try = rec.last_hud_name_try = rec.last_hud_learn = 0.0
+        rec.hud_fail_streak, rec.last_mega_at = 0, 0.0
+        rec.names_match_parties = lambda frame, cfg: True
+        saved = (A.battle_hud_visible, A.has_user_templates, A.save_user_templates)
+        learned = []
+        A.battle_hud_visible = lambda *a, **k: False
+        A.has_user_templates = lambda layout: False
+        A.save_user_templates = lambda layout, frame, regions: learned.append(1) or 4
+        cfg = {"layout": "switch", "regions": [], "regions_fitted": True}
+        try:
+            for i in range(2):
+                rec.last_hud_name_try = 0.0
+                self.assertTrue(rec.battle_screen(None, cfg))
+            self.assertEqual(learned, [])  # 2 回では作り直さない
+            rec.last_mega_at = time.time()  # メガシンカの直後は作り直さない
+            rec.last_hud_name_try = 0.0
+            rec.battle_screen(None, cfg)
+            self.assertEqual(learned, [])
+            rec.last_mega_at = 0.0
+            rec.last_hud_name_try = 0.0
+            rec.battle_screen(None, cfg)
+            self.assertEqual(learned, [1])
+        finally:
+            A.battle_hud_visible, A.has_user_templates, A.save_user_templates = saved
