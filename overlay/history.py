@@ -33,16 +33,36 @@ def _species(key, usage=None):
     return (resolve(key, usage) or {}).get("species")
 
 
+def _vague(k):
+    """姿 (フォルム) の分からないキー (「シャリタツ」のように日本語名のまま残ったもの)"""
+    return not k.isascii()
+
+
+def _sharpen(keys, others, usage=None):
+    """パーティのキーのうち姿の分からないもの (シャリタツ) を、同じ種族で姿の分かるキー
+    (対戦画面で読めた Tatsugiri-Droopy など) に置き換える"""
+    out = []
+    for k in keys:
+        if _vague(k):
+            sp = _species(k, usage)
+            k = next((o for o in others if o and not _vague(o) and sp and _species(o, usage) == sp), k)
+        out.append(k)
+    return out
+
+
 def _align_to_party(rec, side, usage=None):
     """選出・メガシンカの記録のキーを、パーティの同じ種族のキーにそろえる。
     (パーティと対戦画面とで姿の読み取りが違っても (シャリタツ / シャリタツ(たれたすがた) など)、
     同じポケモンとして扱う。パーティの表示と同じく種族で見る) 変わったら True"""
     party = rec.get(side) or []
+    sharp = _sharpen(party, list(rec["seen"][side]) + [(rec.get("mega") or {}).get(side)], usage)
+    changed = sharp != party
+    if changed:
+        rec[side] = party = sharp
     by_species = {}
     for k in party:
         by_species.setdefault(_species(k, usage), k)
     by_species.pop(None, None)
-    changed = False
     seen = []
     for k in rec["seen"][side]:
         k2 = by_species.get(_species(k, usage), k)
@@ -113,6 +133,7 @@ class History:
             for side in ("me", "opp"):
                 members = [m for m in parties[side] if not m.startswith(("icon:", "nick:"))]
                 keys = [_base_key(m, usage) for m in members]
+                keys = _sharpen(keys, rec["seen"][side] + [_base_key(i, usage) for s_, i in seen if s_ == side], usage)
                 if keys != rec[side]:
                     rec[side] = keys
                     changed = True

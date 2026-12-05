@@ -71,6 +71,26 @@ class TestHistory(unittest.TestCase):
         self.h.flush()
         self.assertEqual(History(self.h.path).list()[0]["seen"]["me"], ["Tatsugiri-Droopy", "Dondozo"])
 
+    def test_vague_party_key_takes_form_from_battle(self):
+        # パーティは姿の分からない「シャリタツ」、対戦画面では「たれたすがた」と分かった → 姿の分かる方にそろえる
+        # (姿の切り替え (⇄) の候補が減らないように)
+        self.h.start("switch")
+        self.st.parties["me"] = ["シャリタツ", "Dondozo"]
+        self.st.set_slot("me0", ident="Tatsugiri-Droopy", side="me")
+        self.st.parties["me"] = ["シャリタツ", "Dondozo"]  # 表示用にパーティへ足されたものは除く
+        self.h.sync(self.st)
+        rec = self.h.list()[0]
+        self.assertEqual((rec["me"], rec["seen"]["me"]), (["Tatsugiri-Droopy", "Dondozo"], ["Tatsugiri-Droopy"]))
+        self.h._dirty_at = 0
+        self.h.sync(self.st)  # 毎フレーム書き換わらない
+        self.assertEqual(self.h._dirty_at, 0)
+        # 前の版で「シャリタツ」にそろえてしまった記録は、姿が分からないまま (姿の切り替えで直せる)
+        rid = rec["id"]
+        stored = next(r for r in self.h.records if r["id"] == rid)
+        stored["me"], stored["seen"]["me"] = ["シャリタツ", "Dondozo"], ["シャリタツ"]
+        self.assertTrue(self.h.edit(rid, form={"side": "me", "from": "シャリタツ", "to": "Tatsugiri-Stretchy"}))
+        self.assertEqual(self.h.list()[0]["seen"]["me"], ["Tatsugiri-Stretchy"])
+
     def test_seen_fills_unknown_icon_slot(self):
         # 相手のパーティに未登録のアイコン (?) が残ったまま、対戦にヒードランが出てきた → パーティにも選出にも入る
         self.play(["Garchomp"], ["Charizard", "icon:abc", "Kingambit"], ["Garchomp"], ["Heatran", "Charizard"], None)
