@@ -278,7 +278,7 @@ class Recognizer(threading.Thread):
         self.last_hud_alt_try = 0.0
         self.last_hud_name_try = 0.0
         self.last_hud_learn = 0.0
-        self.hud_fail_streak = 0    # パネルの見本が合わず、名前で対戦画面と確かめた回数 (続けて)
+        self.hud_name_ok = []       # パネルの見本が合わず、名前で対戦画面と確かめた時刻 (直近 60 秒)
         self.last_mega_at = 0.0     # 最後にメガシンカを検出した時刻 (演出でパネルが隠れることがある)
         self._select_check = (None, False)
         self.last_layout_try = 0.0
@@ -813,7 +813,7 @@ class Recognizer(threading.Thread):
         vis = battle_hud_visible(frame, cfg["regions"], layout, last_scores=scores)
         self.state.debug["hud"] = {"visible": vis, "scores": scores}
         if vis is None or vis:
-            self.hud_fail_streak = 0
+            self.hud_name_ok = []
             return True
         # 名前欄の位置が合っていない (別の機種の配置) だけかもしれないので、ときどき別の配置でも確かめる
         now = time.time()
@@ -832,17 +832,16 @@ class Recognizer(threading.Thread):
             self.last_hud_name_try = now
             if self.names_match_parties(frame, cfg):
                 from .autofit import save_user_templates
-                self.hud_fail_streak += 1
-                # 見本を作り直すのは、何度確かめても合わないときだけ (メガシンカ・技の演出などで
-                # 一時的にパネルが隠れた画面から作ると、かえって合わなくなるので)
-                if self.hud_fail_streak >= 3 and now - self.last_mega_at >= 20 and now - self.last_hud_learn >= 60:
+                self.hud_name_ok = [t for t in self.hud_name_ok if now - t < 60] + [now]
+                # 見本を作り直すのは、何度確かめても合わないとき (60 秒以内に 3 回) だけ (メガシンカ・技の演出などで
+                # 一時的にパネルが隠れた画面から作ると、かえって合わなくなるので)。名前が読めない回があっても数え直さない
+                if len(self.hud_name_ok) >= 3 and now - self.last_mega_at >= 20 and now - self.last_hud_learn >= 60:
                     self.last_hud_learn = now
-                    self.hud_fail_streak = 0
+                    self.hud_name_ok = []
                     n = save_user_templates(layout, frame, cfg["regions"])
                     log.warning("対戦画面の判定 (パネルの一致度 %s) が合わなかったので、今の画面からパネルの見本を作りました (%d 個)",
                                 scores, n)
                 return True
-            self.hud_fail_streak = 0
         return False
 
     def names_match_parties(self, frame, cfg):
