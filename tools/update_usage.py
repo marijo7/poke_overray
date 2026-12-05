@@ -130,6 +130,46 @@ def cbd_entry(fmt, rank, item):
 ICON_DIR = ROOT / "data" / "champions_icons"
 
 
+SEASONS_PATH = ROOT / "data" / "seasons.json"
+
+
+def fetch_seasons(names, fmt="Doubles"):
+    """シーズン (M1, M2, …) ごとの期間を data/seasons.json に保存する (対戦の履歴をシーズンで絞り込むため)。
+    データ元のシーズン一覧は新しい順 (Current, M9, M8, …) で、Current 以外の先頭が今のシーズン。
+    終わったシーズンの最終日は、そのシーズンの最新のデータの日付 (1 匹分 約 15KB) で分かる。
+    開始日は前のシーズンの最終日の翌日。終わったシーズンは変わらないので、まだ知らないものだけ問い合わせる。"""
+    names = [n for n in names if n and n != "Current"]
+    if not names:
+        return
+    try:
+        old = {s["name"]: s for s in json.loads(SEASONS_PATH.read_text(encoding="utf-8")).get("seasons", [])}
+    except (OSError, ValueError):
+        old = {}
+    current = names[0]
+    ends = {}
+    for n in names[1:]:  # 終わったシーズン
+        if old.get(n, {}).get("end"):
+            ends[n] = old[n]["end"]
+            continue
+        d = get_json(f"{CBD_API}/battle/{fmt}/garchomp?season={urllib.parse.quote(n)}")
+        if d.get("date"):  # 'dd_mm_yyyy'
+            dd, mm, yy = d["date"].split("_")
+            ends[n] = f"{yy}-{mm}-{dd}"
+        time.sleep(0.2)
+    seasons = []
+    for i, n in enumerate(names):  # names は新しい順。開始日は 1 つ前 (古い方) のシーズンの最終日の翌日
+        prev = names[i + 1] if i + 1 < len(names) else None
+        start = None
+        if prev and ends.get(prev):
+            start = (datetime.date.fromisoformat(ends[prev]) + datetime.timedelta(days=1)).isoformat()
+        seasons.append({"name": n, "start": start, "end": None if n == current else ends.get(n), "current": n == current})
+    new = {"current": current, "seasons": seasons}
+    if [old.get(s["name"]) for s in seasons] != seasons:
+        SEASONS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        SEASONS_PATH.write_text(json.dumps(new, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"シーズンの期間を更新しました (今のシーズン: {current})")
+
+
 TYPE_NAMES = ["Normal", "Fire", "Water", "Electric", "Grass", "Ice", "Fighting", "Poison", "Ground", "Flying",
               "Psychic", "Bug", "Rock", "Ghost", "Dragon", "Dark", "Steel", "Fairy"]
 
@@ -315,6 +355,10 @@ def update(source=None, fmt=None, limit=None, delay=0.5, out=None, force=False):
         rk = get_json(f"{CBD_API}/rankings?format={fmt}")
         if rk.get("generatedAt"):
             generated = _parse_time(rk["generatedAt"])
+        try:
+            fetch_seasons(rk.get("seasons") or [], fmt)
+        except Exception as e:
+            print(f"シーズンの期間を取得できませんでした: {e}")
     done = None if force else fetched_since_update(out, source, fmt, hour_utc=hour_utc, generated_at=generated)
     if done:
         if generated:

@@ -198,12 +198,17 @@ class History:
 
     # ---- 集計 ----
 
-    def list(self, days=None):
+    def list(self, days=None, start=None, end=None):
+        """days: 直近何日か / start, end: 期間 ('YYYY-MM-DD'。シーズンで絞り込むとき。どちらも含む)"""
         with self.lock:
             recs = [dict(r) for r in self.records]
         if days:
             since = datetime.datetime.now().astimezone() - datetime.timedelta(days=days)
             recs = [r for r in recs if datetime.datetime.fromisoformat(r["started_at"]) >= since]
+        if start:
+            recs = [r for r in recs if r["started_at"][:10] >= start]
+        if end:
+            recs = [r for r in recs if r["started_at"][:10] <= end]
         return recs
 
 

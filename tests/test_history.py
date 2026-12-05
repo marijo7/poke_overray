@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -206,3 +207,36 @@ class TestComboOrder(unittest.TestCase):
                  "seen": {"me": ["Tatsugiri", "Sylveon", "Dondozo", "Kingambit"], "opp": []}}]
         combo = summarize(recs, u)["my_combos"][0]
         self.assertEqual([m["key"] for m in combo["members"]], ["Dondozo", "Kingambit", "Sylveon", "Tatsugiri"])
+
+
+class TestSeasonFilter(unittest.TestCase):
+    def test_list_by_period(self):
+        h = History(Path(tempfile.mkdtemp()) / "h.json")
+        for d in ("2026-11-30T23:00:00+09:00", "2026-12-01T21:00:00+09:00", "2026-12-02T00:30:00+09:00"):
+            h.records.append({"id": d, "started_at": d, "me": [], "opp": [], "seen": {"me": [], "opp": []}, "result": "win"})
+        self.assertEqual(len(h.list(start="2026-12-02")), 1)                       # M9 (12/2〜)
+        self.assertEqual(len(h.list(start="2026-11-04", end="2026-12-01")), 2)     # M8 (11/4〜12/1)
+
+    def test_fetch_seasons(self):
+        import importlib
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+        uu = importlib.import_module("update_usage")
+        ends = {"M8": "01_12_2026", "M7": "03_11_2026"}
+        calls = []
+
+        def fake(url):
+            calls.append(url)
+            return {"date": ends[url.split("season=")[1]]}
+        uu.get_json, saved = fake, uu.get_json
+        uu.SEASONS_PATH, saved_path = Path(tempfile.mkdtemp()) / "s.json", uu.SEASONS_PATH
+        try:
+            uu.fetch_seasons(["Current", "M9", "M8", "M7"])
+            s = {x["name"]: x for x in json.loads(uu.SEASONS_PATH.read_text(encoding="utf-8"))["seasons"]}
+            self.assertEqual((s["M9"]["start"], s["M9"]["end"], s["M9"]["current"]), ("2026-12-02", None, True))
+            self.assertEqual((s["M8"]["start"], s["M8"]["end"]), ("2026-11-04", "2026-12-01"))
+            calls.clear()
+            uu.fetch_seasons(["Current", "M9", "M8", "M7"])  # 終わったシーズンは問い合わせ直さない
+            self.assertEqual(calls, [])
+        finally:
+            uu.get_json, uu.SEASONS_PATH = saved, saved_path

@@ -139,8 +139,11 @@ def make_handler(app: App):
                 from .names import resolve
                 q = parse_qs(urlparse(self.path).query)
                 days = int(q.get("days", ["0"])[0] or 0) or None
+                seasons = load_seasons()
+                season = next((x for x in seasons if x["name"] == q.get("season", [""])[0]), None)
                 hist = app.state.history
-                recs = hist.list(days) if hist else []
+                recs = (hist.list(start=season.get("start"), end=season.get("end")) if season
+                        else hist.list(days)) if hist else []
                 from .names import mega_forms_of
 
                 roster = app.usage.roster()
@@ -176,7 +179,7 @@ def make_handler(app: App):
                        for r in reversed(recs)]
                 return self._json({"records": out, "summary": summarize(recs, app.usage),
                                    "current": recording_id(hist, app.state),
-                                   "app_version": WEB_VERSION})
+                                   "app_version": WEB_VERSION, "seasons": seasons})
             if path == "/api/state":
                 snap = app.state.snapshot(app.cfg["regions"])
                 snap["display"] = app.cfg.get("display", {})
@@ -387,6 +390,14 @@ def make_handler(app: App):
             return self._json({"error": "not found"}, 404)
 
     return Handler
+
+
+def load_seasons():
+    """シーズンの一覧 (新しい順) と期間。tools/update_usage.py が data/seasons.json に保存する"""
+    try:
+        return json.loads((ROOT / "data" / "seasons.json").read_text(encoding="utf-8")).get("seasons", [])
+    except (OSError, ValueError):
+        return []
 
 
 def recording_id(hist, state, idle_sec=180):
