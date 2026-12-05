@@ -158,7 +158,7 @@ class TestEditSeen(unittest.TestCase):
         h.edit(rid, seen={"me": ["Lucario", "Armarouge", "Mew"], "opp": ["Heatran"]})  # パーティにいないのは無視
         r = h.list()[0]
         self.assertEqual(r["seen"], {"me": ["Lucario", "Armarouge"], "opp": ["Heatran"]})
-        self.assertIsNone(r["mega"]["me"])  # 選出から外したポケモンのメガシンカは取り消す
+        self.assertEqual(r["mega"]["me"], "Garchomp")  # メガシンカの記録は選出とは別 (外しても変えない)
         h.edit(rid, seen={"me": ["Garchomp", "Lucario", "Armarouge", "Rillaboom", "Sneasler"]})
         self.assertEqual(len(h.list()[0]["seen"]["me"]), 4)  # 4 匹まで
 

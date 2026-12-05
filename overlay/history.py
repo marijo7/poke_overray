@@ -131,10 +131,7 @@ class History:
                         continue
                     party = rec.get(side) or []
                     keys = [k for k in dict.fromkeys(str(k) for k in keys) if k in party][: self.MAX_PICK]
-                    rec["seen"][side] = keys
-                    if (rec.get("mega") or {}).get(side) and rec["mega"][side] not in keys:
-                        rec["mega"][side] = None  # 選出から外したポケモンのメガシンカは取り消す
-                        rec.setdefault("mega_form", {})[side] = None
+                    rec["seen"][side] = keys  # メガシンカの記録は選出とは別 (選出から外しても変えない)
             if "mega" in fields:  # メガシンカの修正: {"side": "me"/"opp", "form": メガシンカ後の姿 or null}
                 m = fields["mega"] or {}
                 side, form = m.get("side"), m.get("form")

@@ -96,6 +96,11 @@
   .team.opp .pick { border-color: color-mix(in srgb, var(--lose) 55%, transparent); }
   .team .pick .p { position: relative; }
   .team .pick img { width: 34px; height: 34px; object-fit: contain; display: block; }
+  .team .rest .p { position: relative; }
+  .team .rest .m { position: absolute; right: -3px; bottom: -3px; font-size: 8px; font-weight: 800; color: #fff; background: var(--accent);
+                   border: 1px solid var(--accent); border-radius: 4px; padding: 0 2px; line-height: 11px; cursor: pointer; }
+  .team .rest .m.off { background: var(--panel); color: var(--sub); border-color: var(--line); opacity: 0; }
+  .team .rest .p:hover .m.off { opacity: 1; }
   .team .pick .m { position: absolute; right: -3px; bottom: -3px; font-size: 9px; font-weight: 800; color: #fff; background: var(--accent);
                    border: 1px solid var(--accent); border-radius: 4px; padding: 0 3px; line-height: 12px; cursor: pointer; }
   .team .pick .m.off { background: var(--panel); color: var(--sub); border-color: var(--line); opacity: 0; }
@@ -136,7 +141,7 @@
       <p class="hint">選出画面から結果画面（WIN / LOSE）まで自動で記録。集計は勝敗の分かっている対戦だけ（結果不明は一覧の勝敗のボタンで付け直せます）。</p>
     </section>
     <section class="panel a-list">
-      <h2>対戦一覧 <span class="hint" title="枠で囲んだのが選出（対戦に出てきた）ポケモン、薄い画像が選出しなかったポケモン。画像を押すと選出に入れる / 外すを直せます（4 匹まで）。「M」はメガシンカ（選出したポケモンにマウスを乗せると出る「M」を押すとメガシンカの付け直し）。勝敗のボタンで 勝ち → 負け → 結果不明 と切り替わります">ⓘ</span></h2>
+      <h2>対戦一覧 <span class="hint" title="枠で囲んだのが選出（対戦に出てきた）ポケモン、薄い画像が選出しなかったポケモン。画像を押すと選出に入れる / 外すを直せます（4 匹まで）。「M」はメガシンカ（ポケモンにマウスを乗せると出る「M」を押すとメガシンカの付け直し。選出とは別に記録）。勝敗のボタンで 勝ち → 負け → 結果不明 と切り替わります">ⓘ</span></h2>
       <div class="scroll" id="battles"></div>
     </section>
     <section class="panel a-opp">
@@ -229,8 +234,11 @@
           ? `<span class="p" ${toggleAttr(r, side, m.key, true)}>${img(mega)}${megaBtn(m, true)}</span>`
           : `<span class="p" ${toggleAttr(r, side, m.key, true)}>${img(m)}${megaBtn(m, false)}</span>`).join("")
         : '<span class="none">選出不明</span>';
+      // 選出しなかったポケモンにも「M」(メガシンカの記録は選出とは別)
       return `<div class="team ${side}"><span class="lab">${lab}</span><span class="pick">${pick}</span><span class="rest">${
-        rest.map((m) => `<span class="q" ${toggleAttr(r, side, m.key, false)}>${img(m)}</span>`).join("")}</span></div>`;
+        rest.map((m) => mega && mega.key === m.key
+          ? `<span class="q p" ${toggleAttr(r, side, m.key, false)}>${img(mega)}${megaBtn(m, true)}</span>`
+          : `<span class="q p" ${toggleAttr(r, side, m.key, false)}>${img(m)}${megaBtn(m, false)}</span>`).join("")}</span></div>`;
     };
     const resLabel = { win: "勝ち", lose: "負け" };
     $("battles").innerHTML = data.records.length ? data.records.map((r) => {
