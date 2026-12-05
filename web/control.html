@@ -420,7 +420,7 @@
     if (!h || !h.scores) return "";
     const v = Object.entries(h.scores).map(([k, x]) => `${k} ${x == null ? "-" : x.toFixed(2)}`).join(" / ");
     // 色で対戦画面と分からないとき: 名前で対戦画面か確かめた結果
-    const names = h.names && h.names_at && Date.now() / 1000 - h.names_at < 30 ? ` ／ 名前の確認: ${h.names}` : "";
+    const names = !h.visible && h.names && h.names_at && Date.now() / 1000 - h.names_at < 30 ? ` ／ 名前の確認: ${h.names}` : "";
     return `対戦画面の判定: 名前欄の色 ${v}（0.65 以上が 2 つ以上 (相手側を含む) で対戦画面）${names}`;
   }
 
