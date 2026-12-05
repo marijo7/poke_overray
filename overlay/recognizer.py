@@ -990,11 +990,12 @@ class Recognizer(threading.Thread):
         W, H = frame.size
         # 文字を読む大きさ: RapidOCR は高さ 48px で十分だが、Windows の文字認識は小さいと読めないので大きめに
         th = 48 if getattr(self.ocr, "default_scale", 2.0) <= 1 else 120
-        lose, texts, gold = {}, {}, {}
+        lose, texts, gold, ribbon = {}, {}, {}, {}
         for side in ("me", "opp"):
             r = regions[side]
             crop = frame.crop((int(r["x"] * W), int(r["y"] * H), int((r["x"] + r["w"]) * W), int((r["y"] + r["h"]) * H)))
             gold[side] = self.gold_ratio(crop)
+            ribbon[side] = self.win_ribbon(crop)
             crop = crop.resize((max(1, round(crop.width * th / crop.height)), th), Image.BILINEAR)
             texts[side] = " ".join(self.ocr.recognize(crop))
             lose[side] = self.is_lose(texts[side])
@@ -1007,9 +1008,10 @@ class Recognizer(threading.Thread):
         elif result is None:
             # 文字が読めなかったら色で: 「WIN」の側は文字と麦の穂の飾りが金色 (実測: 勝った側 約 10%、負けた側 2% 以下。
             # 対戦画面・選出画面・メニュー等は、片側だけがこれほど金色になることは無かった)
-            if gold["me"] >= 0.07 and gold["opp"] <= gold["me"] / 3:
+            # 金色だけだと黄色いポケモン (色違いのヘイラッシャ等) を見てしまうので、「WIN」の下の赤いリボンも要る
+            if gold["me"] >= 0.07 and gold["opp"] <= gold["me"] / 3 and ribbon["me"]:
                 result, how = "win", "色"
-            elif gold["opp"] >= 0.07 and gold["me"] <= gold["opp"] / 3:
+            elif gold["opp"] >= 0.07 and gold["me"] <= gold["opp"] / 3 and ribbon["opp"]:
                 result, how = "lose", "色"
         prev, n = getattr(self, "result_votes", (None, 0))
         n = n + 1 if result and result == prev else (1 if result else 0)
@@ -1019,6 +1021,21 @@ class Recognizer(threading.Thread):
             log.info("対戦結果: %s (%sで判定。自分 %r 金色 %.0f%% / 相手 %r 金色 %.0f%%)", "勝ち" if result == "win" else "負け",
                      how, texts["me"], gold["me"] * 100, texts["opp"], gold["opp"] * 100)
             self.state.status["last_result"] = "勝ち" if result == "win" else "負け"
+
+    @staticmethod
+    def win_ribbon(img):
+        """結果画面の「WIN」の下の赤いリボンがあるか: 赤い画素が 3% 以上あり、金色の画素より下にある
+        (実測: 勝った側 4.6〜9.2%、対戦画面・選出画面は 1.5% 以下)"""
+        a = np.asarray(img.convert("RGB"), dtype=np.int16)
+        if not a.size:
+            return False
+        r, g, b = a[..., 0], a[..., 1], a[..., 2]
+        red = (r > 170) & (g < 70) & (b < 80)
+        gold = (r > 200) & (g > 170) & (b < 110) & (r - b > 110)
+        if red.mean() < 0.03 or not gold.any():
+            return False
+        ys = np.arange(a.shape[0])[:, None]
+        return float((ys * red).sum() / red.sum()) > float((ys * gold).sum() / gold.sum())
 
     @staticmethod
     def gold_ratio(img):
