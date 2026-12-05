@@ -1,6 +1,7 @@
 """オーバーレイ (OBS ブラウザソース) と設定画面を配信するローカル Web サーバー。"""
 import io
 import json
+import os
 import time
 import datetime
 import logging
@@ -423,8 +424,20 @@ def recording_id(hist, state, idle_sec=180):
     return cur["id"] if time.time() - max(last, started) < idle_sec else None
 
 
+class _Server(ThreadingHTTPServer):
+    # Windows では SO_REUSEADDR があると同じポートで 2 つ目のサーバーも起動できてしまうので、付けない
+    # (代わりに、他のプログラムが同じポートを使えないようにする)
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        import socket
+        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def serve(app: App):
     host, port = app.cfg["server"]["host"], app.cfg["server"]["port"]
-    httpd = ThreadingHTTPServer((host, port), make_handler(app))
+    httpd = _Server((host, port), make_handler(app))
     httpd.daemon_threads = True
     return httpd

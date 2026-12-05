@@ -35,6 +35,15 @@ def update_usage_on_start(usage):
         logging.warning("採用率データを取得できませんでした。前のデータのまま使います (%s)", e)
 
 
+def already_running(host, port):
+    """同じポートで、もうこのツール (や他のソフト) が動いているか。
+    Windows では同じポートで 2 つ目のサーバーも起動できてしまい、古い方が答え続けることがあるため、先に確かめる。"""
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.5)
+        return s.connect_ex((host if host not in ("0.0.0.0", "") else "127.0.0.1", port)) == 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-recognize", action="store_true", help="画面認識をせず手動切替のみで使う")
@@ -46,6 +55,10 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
 
     cfg = load_config()
+    if already_running(cfg["server"]["host"], cfg["server"]["port"]):
+        print(f"\n  このツールはすでに起動しています (http://{cfg['server']['host']}:{cfg['server']['port']}/control)。"
+              "\n  2 つ同時には動かせません。前に開いた start.bat の黒い画面を閉じてから、もう一度起動してください。\n")
+        sys.exit(1)
     usage = UsageDB()
     if not usage.entries:
         logging.warning("採用率データがありません。取得が終わるまでお待ちください (update_usage.bat でも取得できます)。")
