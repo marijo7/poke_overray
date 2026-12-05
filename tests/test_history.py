@@ -125,3 +125,22 @@ class TestManualResult(unittest.TestCase):
         self.assertIsNone(h.list()[0]["result"])
         self.assertTrue(h.edit(rec["id"], result="lose"))
         self.assertEqual(h.list()[0]["result"], "lose")
+
+
+class TestRecordingLabel(unittest.TestCase):
+    def test_recording_only_while_battle(self):
+        import datetime
+        import time
+        from overlay.server import recording_id
+        h = History(Path(tempfile.mkdtemp()) / "h.json")
+        st = State(usage())
+        rec = h.start("switch")
+        rec["seen"]["me"].append("Garchomp")
+        st.status["last_battle_at"] = time.time()
+        self.assertEqual(recording_id(h, st), rec["id"])  # 対戦中
+        h.set_result("win")
+        self.assertIsNone(recording_id(h, st))  # 勝敗が分かったら記録中ではない
+        h.edit(rec["id"], result=None)
+        rec["started_at"] = (datetime.datetime.now().astimezone() - datetime.timedelta(minutes=10)).isoformat()
+        st.status["last_battle_at"] = time.time() - 600
+        self.assertIsNone(recording_id(h, st))  # 結果が読めないまま時間がたった

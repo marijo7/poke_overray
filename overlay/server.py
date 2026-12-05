@@ -1,6 +1,8 @@
 """オーバーレイ (OBS ブラウザソース) と設定画面を配信するローカル Web サーバー。"""
 import io
 import json
+import time
+import datetime
 import logging
 import mimetypes
 import re
@@ -155,7 +157,7 @@ def make_handler(app: App):
                             seen={s: r["seen"].get(s, []) for s in ("me", "opp")}, mega_view=mega_info(r))
                        for r in reversed(recs)]
                 return self._json({"records": out, "summary": summarize(recs, app.usage),
-                                   "current": hist.current["id"] if hist and hist.current else None,
+                                   "current": recording_id(hist, app.state),
                                    "app_version": WEB_VERSION})
             if path == "/api/state":
                 snap = app.state.snapshot(app.cfg["regions"])
@@ -367,6 +369,17 @@ def make_handler(app: App):
             return self._json({"error": "not found"}, 404)
 
     return Handler
+
+
+def recording_id(hist, state, idle_sec=180):
+    """「記録中」の対戦: 勝敗がまだ分からず、最後に対戦画面を見てから idle_sec 秒以内のもの。
+    (勝敗が分かった対戦や、結果画面を読めないまま時間がたった対戦は、もう記録中と表示しない)"""
+    cur = hist.current if hist else None
+    if not cur or cur.get("result"):
+        return None
+    last = state.status.get("last_battle_at") or 0
+    started = datetime.datetime.fromisoformat(cur["started_at"]).timestamp()
+    return cur["id"] if time.time() - max(last, started) < idle_sec else None
 
 
 def serve(app: App):

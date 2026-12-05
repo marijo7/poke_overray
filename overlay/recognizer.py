@@ -828,6 +828,7 @@ class Recognizer(threading.Thread):
             self.check_result(frame, cfg, scale)
             return
         self.state.status["screen"] = "対戦"
+        self.state.status["last_battle_at"] = time.time()  # 対戦の履歴の「記録中」の表示に使う
         W, H = frame.size
         need = max(1, int(cfg.get("confirm_frames", 2)))
         reads = [(r, self.read_region(frame, r, scale)) for r in cfg["regions"]]
