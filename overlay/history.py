@@ -80,6 +80,7 @@ def _align_to_party(rec, side, usage=None):
 
 class History:
     MAX_PICK = 4  # ダブルバトルの選出は 4 匹
+    PARTY_SIZE = 6
     def __init__(self, path: Path = HISTORY_PATH):
         self.path = path
         self.lock = threading.Lock()
@@ -203,6 +204,15 @@ class History:
                     if (rec.get("mega") or {}).get(side) == old:  # メガシンカしていれば、その姿のメガシンカに
                         rec["mega"][side] = new
                         rec.setdefault("mega_form", {})[side] = (mega_forms_of(new) or [None])[0]
+            if "add" in fields:  # パーティに足りないポケモンを追加: {"side", "to": キー}
+                f = fields["add"] or {}
+                side, new = f.get("side"), str(f.get("to") or "")
+                if side not in ("me", "opp") or not new:
+                    return False
+                party = rec.setdefault(side, [])
+                if len(party) >= self.PARTY_SIZE or any(_species(k) == _species(new) for k in party):
+                    return False  # 6 匹まで・同じポケモンは 1 匹まで
+                party.append(new)
             if "replace" in fields:  # 誤検出したポケモンを別のポケモンに: {"side", "from": 今のキー, "to": 新しいキー}
                 f = fields["replace"] or {}
                 side, old, new = f.get("side"), str(f.get("from") or ""), str(f.get("to") or "")

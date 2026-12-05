@@ -344,10 +344,12 @@ def make_handler(app: App):
                          layout_label=PRESETS.get(app.cfg.get("layout"), {}).get("label", ""))
                 return self._json(r)
             if path == "/api/history/edit":  # 勝敗の付け直し {id, result: win/lose/null} / メモ {id, note}
-                fields = {k: body[k] for k in ("result", "note", "seen", "mega", "form", "replace") if k in body}
+                fields = {k: body[k] for k in ("result", "note", "seen", "mega", "form", "replace", "add") if k in body}
                 from .names import resolve
-                if isinstance(fields.get("replace"), dict):  # 入力された名前 (日本語名・キー) → 採用率データのキー
-                    rp = dict(fields["replace"])
+                for fk in ("replace", "add"):  # 入力された名前 (日本語名・キー) → 採用率データのキー
+                    if not isinstance(fields.get(fk), dict):
+                        continue
+                    rp = dict(fields[fk])
                     name = str(rp.get("to") or "").strip()
                     info = resolve(name, app.usage) or {}
                     roster = app.usage.roster()
@@ -357,12 +359,13 @@ def make_handler(app: App):
                     if not name or not info.get("species") or not key:
                         return self._json({"ok": False, "error": f"「{name}」というポケモンが見つかりません"})
                     rp["to"] = key
-                    fields["replace"] = rp
+                    fields[fk] = rp
                 try:
                     ok = app.state.history is not None and app.state.history.edit(str(body.get("id", "")), **fields)
                 except OSError as e:
                     return self._json({"ok": False, "error": f"保存できませんでした: {e}"})
-                err = ("直せませんでした (そのポケモンはすでにパーティにいます)" if "replace" in fields
+                err = ("直せませんでした (そのポケモンはすでにパーティにいるか、パーティが 6 匹そろっています)"
+                       if "replace" in fields or "add" in fields
                        else "その対戦の記録が見つかりません")
                 return self._json({"ok": bool(ok), "error": None if ok else err})
             if path == "/api/history/delete":

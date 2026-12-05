@@ -98,6 +98,13 @@ class TestHistory(unittest.TestCase):
         self.assertTrue(self.h.edit(rid, replace={"side": "me", "from": "Leafeon", "to": "Sylveon"}))
         rec = self.h.list()[0]
         self.assertEqual((rec["me"], rec["seen"]["me"]), (["Sylveon", "Garchomp", "Charizard"], ["Sylveon", "Garchomp"]))
+        # 足りないポケモンを追加 (6 匹まで・同じポケモンは不可)
+        self.assertTrue(self.h.edit(rid, add={"side": "me", "to": "Dondozo"}))
+        self.assertEqual(self.h.list()[0]["me"], ["Sylveon", "Garchomp", "Charizard", "Dondozo"])
+        self.assertFalse(self.h.edit(rid, add={"side": "me", "to": "Garchomp"}))
+        self.assertTrue(self.h.edit(rid, add={"side": "me", "to": "Heatran"}))
+        self.assertTrue(self.h.edit(rid, add={"side": "me", "to": "Kingambit"}))
+        self.assertFalse(self.h.edit(rid, add={"side": "me", "to": "Lucario"}))
         # すでにパーティにいるポケモンには直せない
         self.assertFalse(self.h.edit(rid, replace={"side": "me", "from": "Sylveon", "to": "Garchomp"}))
 

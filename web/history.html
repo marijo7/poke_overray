@@ -109,7 +109,10 @@
   .team .p:hover .f, .team .p:hover .r { opacity: 1; }
   .team .r:hover { color: var(--accent); border-color: var(--accent); }
   .team .f:hover { color: var(--accent); border-color: var(--accent); }
-  .team .rest { display: flex; gap: 0; }
+  .team .rest { display: flex; gap: 0; align-items: center; }
+  .team .add { width: 22px; height: 22px; margin-left: 4px; display: grid; place-items: center; font-size: 12px; font-weight: 800;
+               border: 1px dashed var(--line); border-radius: 6px; color: var(--sub); cursor: pointer; opacity: .55; }
+  .team .add:hover { opacity: 1; color: var(--accent); border-color: var(--accent); }
   .team [data-toggle] { cursor: pointer; border-radius: 6px; }
   .team [data-toggle]:hover { background: var(--bar-bg); }
   .team .rest [data-toggle]:hover img { opacity: 0.8; }
@@ -250,7 +253,8 @@
       const pick = picked.length ? picked.map((m, i) => (i === 2 ? '<span class="gap" title="ここまでが先発"></span>' : "") + face(m, true)).join("")
         : '<span class="none">選出不明</span>';
       return `<div class="team ${side}"><span class="lab">${lab}</span><span class="pick">${pick}</span><span class="rest">${
-        rest.map((m) => face(m, false)).join("")}</span></div>`;
+        rest.map((m) => face(m, false)).join("")}${members.length < 6
+          ? `<span class="add" data-add="${r.id}" data-side="${side}" title="パーティにポケモンを追加">＋</span>` : ""}</span></div>`;
     };
     const resLabel = { win: "勝ち", lose: "負け" };
     $("battles").innerHTML = data.records.length ? data.records.map((r) => {
@@ -281,6 +285,15 @@
       else if (curMega) body.mega = { side, form: null };     // メガシンカをやめる
       if (body.form || body.mega) await post("/api/history/edit", body);
       load();
+      return;
+    }
+    const ad = e.target.closest("[data-add]");
+    if (ad) {  // パーティに足りないポケモンを追加
+      const name = prompt("パーティに追加するポケモンの名前を入力してください", "");
+      if (name && name.trim()) {
+        await post("/api/history/edit", { id: ad.dataset.add, add: { side: ad.dataset.side, to: name.trim() } });
+        load();
+      }
       return;
     }
     const rp = e.target.closest("[data-replace]");
