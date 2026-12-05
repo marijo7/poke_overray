@@ -404,6 +404,12 @@ class Recognizer(threading.Thread):
         if res.get("regions"):
             cfg["regions"] = res["regions"]
             cfg["regions_fitted"] = True  # 自動調整した位置は、別の配置への自動切り替えをしない
+            # 対戦画面の判定用のパネルの見本も、この画面から作る (使う人の画面に合った見本になる)
+            from .autofit import save_user_templates
+            n = save_user_templates(best, frame, cfg["regions"])
+            if n:
+                res.setdefault("messages", []).append(f"対戦画面の判定用の見本も作りました ({n} 個)")
+                self.hud_name_ok = []
         save_config(cfg)
         return res
 
@@ -812,7 +818,9 @@ class Recognizer(threading.Thread):
         layout = cfg.get("layout")
         scores = {}
         vis = battle_hud_visible(frame, cfg["regions"], layout, last_scores=scores)
-        self.state.debug["hud"] = {"visible": vis, "scores": scores}
+        prev_hud = self.state.debug.get("hud") or {}
+        self.state.debug["hud"] = {"visible": vis, "scores": scores, "learn": len(self.hud_name_ok),
+                                   **{k: prev_hud[k] for k in ("names", "names_at") if k in prev_hud}}
         if vis is None or vis:
             self.hud_name_ok = []
             return True
@@ -852,6 +860,7 @@ class Recognizer(threading.Thread):
         scale = cfg["ocr"].get("scale", getattr(self.ocr, "default_scale", 2.0))
         usage = self.state.usage
         ok = set()
+        why = {}
         for r in cfg["regions"]:
             side = r.get("side", "opp")
             members = self.state.parties.get(side, [])
@@ -869,6 +878,13 @@ class Recognizer(threading.Thread):
                 sp = resolve(nick, usage).get("species") if nick else None
             if sp in party:
                 ok.add(side)
+            elif side not in ok:
+                why[side] = (f"{read[3] or '(読めず)'}" + (f" → {read[0]} ({read[1]:.2f})" if read[0] else "")
+                             + (" はパーティにいない" if sp else " は読み取りが不確か" if read[0] else ""))
+        hud = self.state.debug.setdefault("hud", {})
+        hud["names"] = "一致" if ok == {"opp", "me"} else "合わない: " + " / ".join(
+            f"{'相手' if s_ == 'opp' else '自分'} {why.get(s_, '名前が読めない')}" for s_ in ("opp", "me") if s_ not in ok)
+        hud["names_at"] = time.time()
         return ok == {"opp", "me"}
 
     def process_battle(self, frame, cfg, scale):
