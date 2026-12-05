@@ -97,6 +97,7 @@
   .team .pick .p { position: relative; }
   .team .pick img { width: 34px; height: 34px; object-fit: contain; display: block; }
   .team .rest .p { position: relative; }
+  .team .pick .gap { width: 1px; align-self: stretch; margin: 4px 4px; background: var(--line); }
   .team .f { position: absolute; left: -3px; top: -3px; font-size: 9px; font-weight: 800; line-height: 12px; padding: 0 2px;
              border-radius: 4px; border: 1px solid var(--line); background: var(--panel); color: var(--sub); cursor: pointer; opacity: 0; }
   .team .p:hover .f { opacity: 1; }
@@ -136,7 +137,7 @@
       <p class="hint">選出画面から結果画面（WIN / LOSE）まで自動で記録。集計は勝敗の分かっている対戦だけ（結果不明は一覧の勝敗のボタンで付け直せます）。</p>
     </section>
     <section class="panel a-list">
-      <h2>対戦一覧 <span class="hint" title="枠で囲んだのが選出（対戦に出てきた）ポケモン、薄い画像が選出しなかったポケモン。画像を押すと選出に入れる / 外すを直せます（4 匹まで）。ポケモンにマウスを乗せると出る左上の「⇄」で、姿（シャリタツ等のフォルム・メガシンカ）を切り替え（メガシンカは選出とは別に記録）。。勝敗のボタンで 勝ち → 負け → 結果不明 と切り替わります">ⓘ</span></h2>
+      <h2>対戦一覧 <span class="hint" title="枠で囲んだのが選出（対戦に出てきた）ポケモンで、出てきた順に並びます（区切り線の左の 2 匹が先発）。薄い画像が選出しなかったポケモン。画像を押すと選出に入れる / 外すを直せます（4 匹まで）。ポケモンにマウスを乗せると出る左上の「⇄」で、姿（シャリタツ等のフォルム・メガシンカ）を切り替え（メガシンカは選出とは別に記録）。。勝敗のボタンで 勝ち → 負け → 結果不明 と切り替わります">ⓘ</span></h2>
       <div class="scroll" id="battles"></div>
     </section>
     <section class="panel a-opp">
@@ -219,7 +220,8 @@
     // 画像を押すと選出に入れる / 外す (data-toggle に対戦の id・側・ポケモン)
     const toggleAttr = (r, side, key, on) => `data-toggle="${r.id}" data-side="${side}" data-key="${esc(key)}" title="${on ? "押すと選出から外す" : "押すと選出に入れる"}"`;
     const team = (r, side, lab, members, seen, mega) => {
-      const picked = members.filter((m) => seen.includes(m.key) && m.sprite);  // パーティ (選出画面) の順。集計の「自分の選出」と同じ並び
+      // 対戦に出てきた順 (先に出てきた 2 匹が先発)
+      const picked = seen.map((k) => members.find((m) => m.key === k)).filter((m) => m && m.sprite);
       const rest = members.filter((m) => !seen.includes(m.key));
       // 姿の候補: フォルム (シャリタツ等) とメガシンカ後の姿を順に並べたもの [[フォルム, メガシンカ後 or null], ...]
       const states = (m) => (m.forms && m.forms.length > 1 ? m.forms : [m])
@@ -230,7 +232,9 @@
       const face = (m, on) => mega && mega.key === m.key
         ? `<span class="${on ? "p" : "q p"}" ${toggleAttr(r, side, m.key, on)}>${img(mega)}${switchBtn(m)}</span>`
         : `<span class="${on ? "p" : "q p"}" ${toggleAttr(r, side, m.key, on)}>${img(m)}${switchBtn(m)}</span>`;
-      const pick = picked.length ? picked.map((m) => face(m, true)).join("") : '<span class="none">選出不明</span>';
+      // 先発 (先に出てきた 2 匹) と後ろの間に少し隙間を空ける
+      const pick = picked.length ? picked.map((m, i) => (i === 2 ? '<span class="gap" title="ここまでが先発"></span>' : "") + face(m, true)).join("")
+        : '<span class="none">選出不明</span>';
       return `<div class="team ${side}"><span class="lab">${lab}</span><span class="pick">${pick}</span><span class="rest">${
         rest.map((m) => face(m, false)).join("")}</span></div>`;
     };
