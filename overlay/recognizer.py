@@ -932,7 +932,8 @@ class Recognizer(threading.Thread):
         (実測: 「LOSE」は毎回はっきり読めるが「WIN」は崩れやすいので、「LOSE」と読めた側を負けとする)
         記録中の対戦があり、対戦画面を見た後で、まだ結果が無いときだけ読む。2 回続けて同じなら記録。"""
         hist = self.state.history
-        if hist is None or hist.current is None or hist.current.get("result") or not self.battle_seen:
+        if hist is None or hist.current is None or hist.current.get("result") or hist.current.get("result_fixed") \
+                or not self.battle_seen:
             return
         regions = (cfg.get("result_regions") or self.RESULT_REGIONS)
         W, H = frame.size

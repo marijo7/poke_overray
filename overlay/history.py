@@ -107,7 +107,7 @@ class History:
     def set_result(self, result):
         """勝ち負けを記録する (結果画面で判定したとき)。result: "win" / "lose" """
         with self.lock:
-            if self.current is None or self.current["result"]:
+            if self.current is None or self.current["result"] or self.current.get("result_fixed"):
                 return False
             self.current["result"] = result
             self.current["ended_at"] = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
@@ -122,6 +122,8 @@ class History:
                 return False
             if "result" in fields:
                 rec["result"] = fields["result"] if fields["result"] in ("win", "lose") else None
+                if rec is self.current:
+                    rec["result_fixed"] = True  # 手で付けた勝敗は、結果画面の自動判定で上書きしない
             if "note" in fields:  # 対戦ごとの短いメモ
                 note = " ".join(str(fields["note"] or "").split())[:200]
                 if note:
@@ -148,11 +150,20 @@ class History:
                 self._save()
 
     def _save(self):
+        """保存する。Windows で他のソフト (エディタ・ウイルス対策・OneDrive 等) がファイルを開いていて
+        置き換えられないときは、少し待って取り直し、それでもだめなら直接書き込む。"""
         self._dirty_at = 0.0
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        text = json.dumps(self.records, ensure_ascii=False, indent=1)
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.records, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(self.path)
+        for i in range(5):
+            try:
+                tmp.write_text(text, encoding="utf-8")
+                tmp.replace(self.path)
+                return
+            except PermissionError:
+                time.sleep(0.1 * (i + 1))
+        self.path.write_text(text, encoding="utf-8")  # 失敗すれば例外 (画面に「保存できませんでした」と出る)
 
     # ---- 集計 ----
 

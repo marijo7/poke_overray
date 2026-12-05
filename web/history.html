@@ -166,8 +166,12 @@
   const sortState = { opp: "in_party", me: "picked" };
 
   async function post(url, body) {
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
-    return r.json();
+    try {
+      const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+      const j = await r.json();
+      if (!j.ok) alert(j.error || "変更できませんでした");
+      return j;
+    } catch (e) { alert("変更できませんでした (ツールが起動していないかもしれません)"); return { ok: false }; }
   }
 
   function pokeTable(id, rows, cols) {
@@ -257,7 +261,12 @@
 
   async function load() {
     document.querySelectorAll("#periods button").forEach((b) => b.classList.toggle("on", +b.dataset.days === days));
-    try { data = await (await fetch(`/api/history?days=${days}`, { cache: "no-store" })).json(); render(); }
+    try {
+      data = await (await fetch(`/api/history?days=${days}`, { cache: "no-store" })).json();
+      // ツールを更新したら、このページも新しいものに読み込み直す
+      if (data.app_version) { if (window.__appVersion && window.__appVersion !== data.app_version) location.reload(); window.__appVersion = data.app_version; }
+      render();
+    }
     catch (e) { $("kpis").textContent = "ツールが起動していません"; }
   }
   load();

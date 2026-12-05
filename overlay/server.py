@@ -155,7 +155,8 @@ def make_handler(app: App):
                             seen={s: r["seen"].get(s, []) for s in ("me", "opp")}, mega_view=mega_info(r))
                        for r in reversed(recs)]
                 return self._json({"records": out, "summary": summarize(recs, app.usage),
-                                   "current": hist.current["id"] if hist and hist.current else None})
+                                   "current": hist.current["id"] if hist and hist.current else None,
+                                   "app_version": WEB_VERSION})
             if path == "/api/state":
                 snap = app.state.snapshot(app.cfg["regions"])
                 snap["display"] = app.cfg.get("display", {})
@@ -321,11 +322,17 @@ def make_handler(app: App):
                 return self._json(r)
             if path == "/api/history/edit":  # 勝敗の付け直し {id, result: win/lose/null} / メモ {id, note}
                 fields = {k: body[k] for k in ("result", "note") if k in body}
-                ok = app.state.history is not None and app.state.history.edit(str(body.get("id", "")), **fields)
-                return self._json({"ok": bool(ok)})
+                try:
+                    ok = app.state.history is not None and app.state.history.edit(str(body.get("id", "")), **fields)
+                except OSError as e:
+                    return self._json({"ok": False, "error": f"保存できませんでした: {e}"})
+                return self._json({"ok": bool(ok), "error": None if ok else "その対戦の記録が見つかりません"})
             if path == "/api/history/delete":
-                ok = app.state.history is not None and app.state.history.delete(str(body.get("id", "")))
-                return self._json({"ok": bool(ok)})
+                try:
+                    ok = app.state.history is not None and app.state.history.delete(str(body.get("id", "")))
+                except OSError as e:
+                    return self._json({"ok": False, "error": f"保存できませんでした: {e}"})
+                return self._json({"ok": bool(ok), "error": None if ok else "その対戦の記録が見つかりません"})
             if path == "/api/forget_marker":
                 if app.recognizer is not None:
                     for it in app.recognizer.marker_db.list():

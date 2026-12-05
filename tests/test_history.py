@@ -111,3 +111,17 @@ class TestMegaSummary(unittest.TestCase):
                 dict(base, id="c", result="lose", mega={"opp": "Charizard"}, mega_form={"opp": "Charizard-Mega-Y"})]
         rows = {r["key"]: (r["battles"], r["rate"]) for r in summarize(recs, u)["mega"]["opp"]}
         self.assertEqual(rows, {"Charizard-Mega-X": (1, 100.0), "Charizard-Mega-Y": (2, 0.0)})
+
+
+class TestManualResult(unittest.TestCase):
+    def test_manual_result_not_overwritten(self):
+        """記録中の対戦を手で付け直したら、結果画面の自動判定で上書きしない"""
+        h = History(Path(tempfile.mkdtemp()) / "h.json")
+        rec = h.start("switch")
+        rec["seen"]["me"].append("Garchomp")
+        self.assertTrue(h.set_result("win"))       # 自動判定
+        self.assertTrue(h.edit(rec["id"], result=None))  # 手で「結果不明」に
+        self.assertFalse(h.set_result("lose"))     # 結果画面がまだ出ていても上書きしない
+        self.assertIsNone(h.list()[0]["result"])
+        self.assertTrue(h.edit(rec["id"], result="lose"))
+        self.assertEqual(h.list()[0]["result"], "lose")
