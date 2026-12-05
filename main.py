@@ -58,6 +58,10 @@ def main():
     if old_types.is_dir():  # 以前の版で学習したタイプアイコン (今はデータ元のタイプアイコンで判定するので不要)
         shutil.rmtree(old_types, ignore_errors=True)
         logging.info("学習したタイプアイコン (data/types) を削除しました")
+    old_shiny = Path(__file__).resolve().parent / "data" / "champions_icons" / "shiny"
+    if old_shiny.is_dir():  # 以前の版で取得した色違いの画像 (今は使わない)
+        shutil.rmtree(old_shiny, ignore_errors=True)
+        logging.info("色違いの画像 (data/champions_icons/shiny) を削除しました")
     icons = IconDB()
     n = icons.dedupe(lambda it: it["key"], 1)  # 選出画面のアイコンは 1 匹 1 枚 (以前の版で溜まった分を整理)
     if n:
