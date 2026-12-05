@@ -210,14 +210,13 @@ def summarize(records, usage):
     # メガシンカ (メガシンカ後の姿で表示)
     mega = {}
     for side in ("me", "opp"):
-        c = defaultdict(list)
+        c = defaultdict(list)  # メガシンカ後の姿ごと (メガリザードン X と Y は別に数える)
         for r in done:
-            k = (r.get("mega") or {}).get(side)
-            if k:
-                c[k].append(r)
+            if (r.get("mega") or {}).get(side):
+                c[mega_form_of(r, side, usage) or r["mega"][side]].append(r)
         rows = []
         for k, rs in c.items():
-            info = resolve(mega_form_of(rs[-1], side, usage) or k, usage) or {}
+            info = resolve(k, usage) or {}
             rows.append({"key": k, "display": info.get("display") or k, "sprite": info.get("sprite"),
                          "battles": len(rs), "rate": rate(win(rs), len(rs))})
         mega[side] = sorted(rows, key=lambda x: -x["battles"])

@@ -94,3 +94,15 @@ class TestMegaForm(unittest.TestCase):
         self.assertEqual(mega_form_of(rec, "me", u), "Charizard-Mega-X")
         # メガシンカ後の姿を記録していない (以前の版の) 記録: メガシンカ先が 1 つならそれ
         self.assertEqual(mega_form_of({"mega": {"opp": "Heatran"}}, "opp", u), "Heatran-Mega")
+
+
+class TestMegaSummary(unittest.TestCase):
+    def test_x_and_y_counted_separately(self):
+        u = usage()
+        base = {"me": ["Garchomp"], "opp": ["Charizard"], "seen": {"me": ["Garchomp"], "opp": ["Charizard"]},
+                "started_at": "2026-12-05T20:00:00+09:00"}
+        recs = [dict(base, id="a", result="win", mega={"opp": "Charizard"}, mega_form={"opp": "Charizard-Mega-X"}),
+                dict(base, id="b", result="lose", mega={"opp": "Charizard"}, mega_form={"opp": "Charizard-Mega-Y"}),
+                dict(base, id="c", result="lose", mega={"opp": "Charizard"}, mega_form={"opp": "Charizard-Mega-Y"})]
+        rows = {r["key"]: (r["battles"], r["rate"]) for r in summarize(recs, u)["mega"]["opp"]}
+        self.assertEqual(rows, {"Charizard-Mega-X": (1, 100.0), "Charizard-Mega-Y": (2, 0.0)})
