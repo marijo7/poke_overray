@@ -75,6 +75,11 @@ def main():
     if old_shiny.is_dir():  # 以前の版で取得した色違いの画像 (今は使わない)
         shutil.rmtree(old_shiny, ignore_errors=True)
         logging.info("色違いの画像 (data/champions_icons/shiny) を削除しました")
+    old_fit = sorted((Path(__file__).resolve().parent / "data" / "fit").glob("user_*.npz"))
+    if old_fit:  # 以前の版で使う人の画面から作ったパネルの見本 (今は名前欄の色で対戦画面を判定するので不要)
+        for f in old_fit:
+            f.unlink(missing_ok=True)
+        logging.info("以前の版で作ったパネルの見本 (data/fit/user_*.npz) を削除しました")
     icons = IconDB()
     n = icons.dedupe(lambda it: it["key"], 1)  # 選出画面のアイコンは 1 匹 1 枚 (以前の版で溜まった分を整理)
     if n:

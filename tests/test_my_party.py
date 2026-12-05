@@ -102,38 +102,41 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class TestHudRelearn(unittest.TestCase):
-    """パネルの見本の作り直し: 1 回合わないだけでは作り直さない (メガシンカ直後も作り直さない)"""
+class TestBattleScreen(unittest.TestCase):
+    """対戦画面の判定: 名前欄の地の色 (相手は赤ピンク・自分は青) と白い文字。背景には左右されない"""
 
-    def test_relearn_only_after_repeated_mismatch(self):
-        import overlay.autofit as A
+    def frame(self, opp_color, me_color, text=True, bg=(200, 190, 60)):
+        from PIL import ImageDraw
+        from overlay.config import PRESETS
+        im = Image.new("RGB", (1920, 1080), bg)
+        d = ImageDraw.Draw(im)
+        for r in PRESETS["switch"]["regions"]:
+            box = (r["x"] * 1920, r["y"] * 1080, (r["x"] + r["w"]) * 1920, (r["y"] + r["h"]) * 1080)
+            d.rectangle(box, fill=opp_color if r["side"] == "opp" else me_color)
+            if text:  # 白い名前の文字 (の代わりの線)
+                for k in range(5):
+                    x = box[0] + 10 + k * 30
+                    d.rectangle((x, box[1] + 8, x + 12, box[3] - 8), fill=(255, 255, 255))
+        return im
+
+    def test_color(self):
+        from overlay.autofit import battle_hud_visible
+        from overlay.config import PRESETS
+        regs = PRESETS["switch"]["regions"]
+        for bg in ((200, 190, 60), (30, 60, 200), (80, 80, 80)):  # 対戦する場所の背景が違っても
+            self.assertTrue(battle_hud_visible(self.frame((185, 75, 90), (84, 103, 195), bg=bg), regs))
+        self.assertFalse(battle_hud_visible(self.frame((70, 70, 65), (64, 60, 115)), regs))  # 選出画面の同じ位置
+        self.assertFalse(battle_hud_visible(self.frame((185, 75, 90), (84, 103, 195), text=False), regs))  # 文字が無い
+        self.assertFalse(battle_hud_visible(self.frame((70, 70, 65), (84, 103, 195)), regs))  # 青だけ (コート等)
+
+    def test_names_fallback_holds(self):
         rec = Recognizer.__new__(Recognizer)
         rec.state = State(UsageDB())
-        rec.last_hud_alt_try = rec.last_hud_name_try = rec.last_hud_learn = 0.0
-        rec.hud_name_ok, rec.last_mega_at, rec.hud_hold_until = [], 0.0, 0.0
-        reads = iter([True, False, True, True, True])  # 名前が読めない回があっても数え直さない
-        rec.names_match_parties = lambda frame, cfg: next(reads)
-        saved = (A.battle_hud_visible, A.has_user_templates, A.save_user_templates)
-        learned = []
-        A.battle_hud_visible = lambda *a, **k: False
-        A.has_user_templates = lambda layout: False
-        A.save_user_templates = lambda layout, frame, regions: learned.append(1) or 4
+        rec.last_hud_alt_try = rec.last_hud_name_try = rec.hud_hold_until = 0.0
+        calls = []
+        rec.names_match_parties = lambda frame, cfg: calls.append(1) or True
         cfg = {"layout": "switch", "regions": [], "regions_fitted": True}
-        try:
-            for expect in (True, False, True):
-                rec.last_hud_name_try = rec.hud_hold_until = 0.0
-                self.assertEqual(rec.battle_screen(None, cfg), expect)
-            self.assertEqual(learned, [])  # 2 回では作り直さない
-            rec.last_mega_at = time.time()  # メガシンカの直後は作り直さない
-            rec.last_hud_name_try = rec.hud_hold_until = 0.0
-            rec.battle_screen(None, cfg)
-            self.assertEqual(learned, [])
-            rec.last_mega_at = 0.0
-            rec.last_hud_name_try = rec.hud_hold_until = 0.0
-            rec.battle_screen(None, cfg)
-            self.assertEqual(learned, [1])
-            # 名前で確かめたあと数秒は、名前を読まなくても対戦画面
-            rec.names_match_parties = lambda frame, cfg: self.fail("名前は読まない")
-            self.assertTrue(rec.battle_screen(None, cfg))
-        finally:
-            A.battle_hud_visible, A.has_user_templates, A.save_user_templates = saved
+        frame = Image.new("RGB", (1920, 1080))
+        self.assertTrue(rec.battle_screen(frame, cfg))   # 色で分からなくても名前で
+        self.assertTrue(rec.battle_screen(frame, cfg))   # 数秒は名前を読まずにそのまま
+        self.assertEqual(len(calls), 1)

@@ -277,10 +277,7 @@ class Recognizer(threading.Thread):
         self.autofit_job = None     # 設定画面から頼まれた範囲の自動調整
         self.last_hud_alt_try = 0.0
         self.last_hud_name_try = 0.0
-        self.last_hud_learn = 0.0
-        self.hud_name_ok = []       # パネルの見本が合わず、名前で対戦画面と確かめた時刻 (直近 60 秒)
         self.hud_hold_until = 0.0   # 名前で対戦画面と確かめたら、しばらくは対戦画面とみなす
-        self.last_mega_at = 0.0     # 最後にメガシンカを検出した時刻 (演出でパネルが隠れることがある)
         self._select_check = (None, False)
         self.last_layout_try = 0.0
         self.battle_seen = False    # 前の選出画面のあと、対戦画面でポケモンを読み取ったか (= 次の選出画面は新しい対戦)
@@ -404,12 +401,6 @@ class Recognizer(threading.Thread):
         if res.get("regions"):
             cfg["regions"] = res["regions"]
             cfg["regions_fitted"] = True  # 自動調整した位置は、別の配置への自動切り替えをしない
-            # 対戦画面の判定用のパネルの見本も、この画面から作る (使う人の画面に合った見本になる)
-            from .autofit import save_user_templates
-            n = save_user_templates(best, frame, cfg["regions"])
-            if n:
-                res.setdefault("messages", []).append(f"対戦画面の判定用の見本も作りました ({n} 個)")
-                self.hud_name_ok = []
         save_config(cfg)
         return res
 
@@ -809,8 +800,9 @@ class Recognizer(threading.Thread):
         return guess
 
     def battle_screen(self, frame, cfg):
-        """対戦画面 (名前欄のパネルが写っている) か。対戦の後の結果画面・メニュー・ボックス等で、
-        たまたま名前欄の位置にあるポケモンの名前を読まないようにする。見本が無い配置では常に True。"""
+        """対戦画面 (名前欄が写っている) か。対戦の後の結果画面・メニュー・ボックス等で、
+        たまたま名前欄の位置にあるポケモンの名前を読まないようにする。
+        名前欄の地の色 (相手は赤ピンク・自分は青) と白い文字で見る (対戦する場所の背景には左右されない)。"""
         from .autofit import battle_hud_visible
         from .config import PRESETS
         if not cfg.get("battle_check", True):
@@ -819,41 +811,26 @@ class Recognizer(threading.Thread):
         scores = {}
         vis = battle_hud_visible(frame, cfg["regions"], layout, last_scores=scores)
         prev_hud = self.state.debug.get("hud") or {}
-        self.state.debug["hud"] = {"visible": vis, "scores": scores, "learn": len(self.hud_name_ok),
+        self.state.debug["hud"] = {"visible": vis, "scores": scores,
                                    **{k: prev_hud[k] for k in ("names", "names_at") if k in prev_hud}}
-        if vis is None or vis:
-            self.hud_name_ok = []
+        if vis:
             return True
-        # 名前欄の位置が合っていない (別の機種の配置) だけかもしれないので、ときどき別の配置でも確かめる
         now = time.time()
         if now < self.hud_hold_until:  # 少し前に名前で対戦画面と確かめた
             return True
+        # 名前欄の位置が合っていない (別の機種の配置) だけかもしれないので、ときどき別の配置でも確かめる
         if not cfg.get("regions_fitted") and now - self.last_hud_alt_try >= 3:
             self.last_hud_alt_try = now
             preset = PRESETS.get(layout) or {}
             for regions in [preset.get("regions")] + list(preset.get("regions_alt") or []):
                 if regions and regions != cfg["regions"] and battle_hud_visible(frame, regions, layout):
                     return True
-        # パネルの見本が合わなくても、選出画面で分かった両者のパーティのポケモンの名前が
-        # 自分側・相手側の両方ではっきり読めれば対戦画面。そのときの画面からパネルの見本を作り直して、
-        # 以後はそれで判定する (使う人のキャプチャの画質・機種に合わせる)
-        from .autofit import has_user_templates
-        # 使う人の画面から作った見本があれば判定はほぼ合うので、名前を読んで確かめるのはたまにでよい
-        # (ただし名前で確かめ始めたら (見本が合っていないかもしれない)、続けて 3 秒ごとに確かめる)
-        if now - self.last_hud_name_try >= (15 if has_user_templates(layout) and not self.hud_name_ok else 3):
+        # 色で分からなくても (演出で名前欄が隠れている・機種で色が違う等)、選出画面で分かった両者のパーティの
+        # ポケモンの名前が自分側・相手側の両方で読めれば対戦画面 (3 秒に 1 回確かめ、確かめたら数秒はそのまま)
+        if now - self.last_hud_name_try >= 3:
             self.last_hud_name_try = now
             if self.names_match_parties(frame, cfg):
-                from .autofit import save_user_templates
-                self.hud_name_ok = [t for t in self.hud_name_ok if now - t < 60] + [now]
-                self.hud_hold_until = now + 5  # 次に名前で確かめるまでの間も対戦画面とみなす
-                # 見本を作り直すのは、何度確かめても合わないとき (60 秒以内に 3 回) だけ (メガシンカ・技の演出などで
-                # 一時的にパネルが隠れた画面から作ると、かえって合わなくなるので)。名前が読めない回があっても数え直さない
-                if len(self.hud_name_ok) >= 3 and now - self.last_mega_at >= 20 and now - self.last_hud_learn >= 60:
-                    self.last_hud_learn = now
-                    self.hud_name_ok = []
-                    n = save_user_templates(layout, frame, cfg["regions"])
-                    log.warning("対戦画面の判定 (パネルの一致度 %s) が合わなかったので、今の画面からパネルの見本を作りました (%d 個)",
-                                scores, n)
+                self.hud_hold_until = now + 5
                 return True
         return False
 
@@ -1237,7 +1214,6 @@ class Recognizer(threading.Thread):
         self.portrait_pending[r["id"]] = (cand, n)
         if cand and n >= 4:
             log.info("%s: メガシンカを検出 → %s (一致度 %.2f)", r["id"], cand, score)
-            self.last_mega_at = time.time()
             if score < thr:
                 self.add_portrait(inner, cand, side)  # 画像で確かめたメガシンカ後の見た目を覚える
             self.state.mega_used[side] = species

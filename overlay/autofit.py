@@ -295,27 +295,6 @@ def load_template(layout, rid):
     return t
 
 
-def save_user_templates(layout, frame, regions):
-    """使う人の対戦画面 (名前が読めて対戦画面だと確かめられたもの) から、パネルの見本を作って保存する。
-    以後の対戦画面の判定は、こちらを優先して使う (キャプチャの画質や機種の違いに合わせるため)。"""
-    FIT_DIR.mkdir(parents=True, exist_ok=True)
-    n = 0
-    for r in regions:
-        if not r.get("portrait") or not r.get("gender"):
-            continue
-        t = make_panel_template(frame, r)
-        np.savez_compressed(FIT_DIR / f"user_{layout}_{r['id']}.npz", tpl=t["tpl"], mask=t["mask"],
-                            box=np.array(t["box"]), k=np.array(t["k"]),
-                            ref=np.array([r["x"], r["y"], r["w"], r["h"]]), ref_size=np.array(frame.size))
-        n += 1
-    _TPL_CACHE.clear()
-    return n
-
-
-def has_user_templates(layout):
-    return any(FIT_DIR.glob(f"user_{layout}_*.npz"))
-
-
 def _ncc_search(area, tpl, mask):
     """area (H, W, 3) の中で、重み付きの正規化相互相関がいちばん高い位置。戻り値: (相関, x, y)"""
     th, tw = tpl.shape[:2]
@@ -371,115 +350,44 @@ def match_panel(frame, t, cx, cy, s0, span, spread=0.3):
 
 # ---- 対戦画面かどうか (認識ループで毎フレーム使う) ----
 
-_TPL_CACHE = {}
-
-
-def _template_small(layout, rid):
-    """見本を半分の大きさにしたもの (毎フレームの判定を軽くするため)"""
-    key = (layout, rid)
-    if key not in _TPL_CACHE:
-        t = load_template(layout, rid)
-        if t is not None:
-            th, tw = t["tpl"].shape[:2]
-            size = (max(1, tw // 2), max(1, th // 2))
-            tpl = np.asarray(Image.fromarray(t["tpl"].astype(np.uint8)).resize(size, Image.BILINEAR), np.float32)
-            m = np.asarray(Image.fromarray((t["mask"] * 255).astype(np.uint8)).resize(size, Image.BILINEAR),
-                           np.float32) / 255
-            t = dict(t, tpl=tpl, mask=(m > 0.99).astype(np.float32), k=t["k"] / 2)
-        _TPL_CACHE[key] = t
-    return _TPL_CACHE[key]
-
-
-def _ref_template(layout, rid):
-    """名前欄 rid のパネルの見本と、見本を作ったときの名前欄の範囲・画面の大きさ。
-    使う人の画面から作った見本があればそちら、無ければプリセットの見本。戻り値: (見本, 範囲, (幅, 高さ)) / None"""
-    t = _template_small(f"user_{layout}", rid)
-    if t is not None and t.get("ref"):
-        return t, t["ref"], t["ref_size"]
-    from .config import PRESETS
-    preset = PRESETS.get(layout) or {}
-    ref = next((x for x in preset.get("regions", []) if x["id"] == rid), None)
-    t = _template_small(layout, rid)
-    if not ref or not t or not preset.get("fit"):
-        return None
-    return t, ref, tuple(preset["fit"]["battle_ref_size"])
-
-
-def panel_score(frame, r, layout, s0=None):
-    """名前欄 r のまわりに、対戦画面のパネルの枠が写っているか (見本との一致度 -1〜1)。見本が無ければ None。
-    r は今の設定の範囲 (自動調整・手での調整・別の配置で、見本を作った範囲から位置や大きさが少しずれていてもよい)。"""
-    found = _ref_template(layout, r["id"])
-    if not found:
-        return None
-    t, ref, (rw, rh) = found
+def panel_color_score(frame, r):
+    """名前欄 r が対戦画面の名前欄に見えるか (0〜1)。
+    名前欄の地の色 (相手は赤ピンク、自分は青) と、白い名前の文字があるかで見る。
+    パネルのまわりの背景 (対戦する場所で変わる) は見ない。
+    実測 (Switch 版): 対戦画面は 相手 (R,G,B)≒(150〜190, 70, 85〜125)・自分 ≒(84, 103, 195)、白い文字 7〜13%。
+    選出画面の同じ位置は 灰色・紫・緑で、白い文字 0〜3%。"""
     W, H = frame.size
-    if s0 is None:
-        s0 = (r["h"] * H) / (ref["h"] * rh)  # 見本を作った画面と比べた大きさ (の目安)
-        factors = (0.8, 0.87, 0.93, 1.0, 1.07, 1.14, 1.22)
+    box = (int(r["x"] * W), int(r["y"] * H), int((r["x"] + r["w"]) * W), int((r["y"] + r["h"]) * H))
+    if box[2] - box[0] < 4 or box[3] - box[1] < 2:
+        return 0.0
+    c = np.asarray(frame.crop(box).convert("RGB"), np.int16)
+    lum = c.mean(axis=2)
+    white = float((lum > 200).mean())
+    bg = c[lum < 170]
+    if len(bg) < 10:
+        return 0.0
+    R, G, B = (float(v) for v in np.median(bg, axis=0))
+    if r.get("side", "opp") == "opp":
+        colorness = (R - G - 30) / 40   # 赤ピンク: R が G よりずっと大きい
     else:
-        factors = (0.93, 1.0, 1.07)  # 名前欄の間隔から出した大きさは正確なので、近くだけ試す
-    th, tw = t["tpl"].shape[:2]
-    best = -2.0
-    # 名前欄の左端と上下の真ん中を基準に置く (手で合わせた範囲は高さがまちまちなので、上端は使わない)
-    cy = (r["y"] + r["h"] / 2) * H
-    ref_cy = (ref["y"] + ref["h"] / 2) * rh
-    for s in (s0 * f for f in factors):
-        x = r["x"] * W - s * (ref["x"] * rw - t["box"][0])
-        y = cy - s * (ref_cy - t["box"][1])
-        f = t["k"] / s  # 今の画面 → 見本の縮尺
-        span = 0.35 * th / f  # 位置のずれの許容 (パネルの高さの 3〜4 割)
-        box = (int(x - span), int(y - span), int(x + span + tw / f) + 1, int(y + span + th / f) + 1)
-        crop = frame.crop(box)
-        a = np.asarray(crop.resize((max(1, round(crop.width * f)), max(1, round(crop.height * f))),
-                                   Image.BILINEAR), np.float32)
-        best = max(best, _ncc_search(a, t["tpl"], t["mask"])[0])
-    return best
+        colorness = (B - R - 60) / 40   # 青: B が R よりずっと大きい
+    return float(np.clip(colorness, 0, 1) * np.clip(white / 0.04, 0, 1))
 
 
-def side_scales(frame, regions, layout):
-    """自分側・相手側それぞれ、名前欄 2 つの間隔から、見本を作った画面と比べた大きさを出す。
-    (名前欄の高さは手で合わせると人によって違うが、2 つの間隔はほとんど変わらない)"""
-    refs = {r["id"]: _ref_template(layout, r["id"]) for r in regions}
-    out = {}
-    for side in ("opp", "me"):
-        rs = sorted((r for r in regions if r.get("side", "opp") == side and refs.get(r["id"])), key=lambda r: r["x"])
-        if len(rs) >= 2:
-            a, b = rs[0], rs[-1]
-            (_, ra, (rw, _)), (_, rb, (rw2, _)) = refs[a["id"]], refs[b["id"]]
-            if rw != rw2:
-                continue  # 見本を作った画面が違う (片方だけ使う人の画面から作った) ときは使わない
-            d_ref = (rb["x"] - ra["x"]) * rw
-            if d_ref > 0:
-                s = (b["x"] - a["x"]) * frame.width / d_ref
-                if 0.2 < s < 5:
-                    out[side] = s
-    return out
-
-
-def battle_hud_visible(frame, regions, layout, need=2, thr=0.65, last_scores=None):
-    """対戦画面の名前欄のパネルが need 個以上写っているか。見本が無い (判定できない) ときは None。
-    実測: 対戦画面は 3〜4 個が 0.68 以上 (位置が少しずれた設定でも)、
-    選出画面・メニュー・ボックスは全部 0.59 以下だった。"""
-    hits, known = 0, False
-    if frame.height > 600:  # 判定は小さい画像で十分 (毎フレーム使うので軽くする)
-        frame = frame.resize((round(frame.width * 600 / frame.height), 600), Image.BILINEAR)
-    scales = side_scales(frame, regions, layout)
-    scores = {}
-    for n, r in enumerate(regions):
-        if known and hits + (len(regions) - n) < need:
-            break  # 残りが全部合っても足りない → 対戦画面ではない (残りは調べない)
-        sc = panel_score(frame, r, layout, scales.get(r.get("side", "opp")))
-        scores[r["id"]] = None if sc is None else round(sc, 2)
+def battle_hud_visible(frame, regions, layout=None, need=2, thr=0.65, last_scores=None):
+    """対戦画面の名前欄が need 個以上見えているか (名前欄の地の色と白い文字で判定)。"""
+    if frame.height > 540:  # 判定は小さい画像で十分 (毎フレーム使うので軽くする)
+        frame = frame.resize((round(frame.width * 540 / frame.height), 540), Image.BILINEAR)
+    hits, opp = 0, 0
+    for r in regions:
+        sc = panel_color_score(frame, r)
         if last_scores is not None:
-            last_scores.update(scores)
-        if sc is None:
-            continue
-        known = True
+            last_scores[r["id"]] = round(sc, 2)
         if sc >= thr:
             hits += 1
-            if hits >= need:
-                return True
-    return False if known else None
+            opp += r.get("side", "opp") == "opp"
+    # 相手側が 1 つは要る (自分側の青は、青いコートの上に白い線があると似ることがあるので)
+    return hits >= need and opp >= 1
 
 
 def _name_like(text):
@@ -494,7 +402,7 @@ def fit_battle(frame, lines, regions_ref, ref_size, layout, read):
     """対戦画面の名前欄 (と顔画像・性別マーク) の範囲を合わせる。
 
     read(rect) → (種族 or None, スコア, 読めた文字列): 合わせた範囲で名前が読めるか確かめる関数
-    戻り値: (新しい regions, メッセージのリスト, 合わせられた数)
+    戻り値: (新しい regions, メッセージのリスト, 合わせて名前も読めた数, 確からしさ)
     """
     W, H = frame.size
     rw, rh = ref_size
@@ -569,6 +477,7 @@ def fit_battle(frame, lines, regions_ref, ref_size, layout, read):
                 if c2 > c or (sib and c < 0.7) or abs(s / s_med - 1) > 0.04:
                     found[i] = (c2, s2, x2, y2)
 
+    read_ok = {}  # 合わせた範囲で名前 (ポケモン名・登録済みニックネーム) が読めた数
     for side, (label, found, temps) in groups.items():
         names = []
         for i, (c, s, x, y) in found.items():
@@ -584,9 +493,17 @@ def fit_battle(frame, lines, regions_ref, ref_size, layout, read):
             out[i] = n
             sp, sc, text = read(n)
             names.append(sp if sp and not sp.startswith("nick:") else (re.sub(r"^[ー一\-_/]+", "", nick_key(text)) or "?"))
+            if sp:
+                read_ok[side] = read_ok.get(side, 0) + 1
             total += 1
         msgs.append(f"{label}の名前欄: {len(found)} 個合わせました ({'、'.join(names)})")
+    if total and not (read_ok.get("opp") and read_ok.get("me")):
+        # 自分側・相手側の両方で名前が読めなければ、対戦画面ではない (選出画面・メニュー等) か、合わせ方が違う
+        msgs = ["対戦画面の名前欄が見つかりませんでした (自分側・相手側の両方でポケモンの名前が読めませんでした)。"
+                "対戦画面 (技を選ぶ画面など、名前欄が 4 つとも見えているとき) で押してください"]
+        return out, msgs, 0, 0.0
     corr = [c for _, fs, _ in groups.values() for c, _, _, _ in fs.values()]
+    total = sum(read_ok.values())  # 合わせて名前も読めた数
     return out, msgs, total, (sum(corr) / len(corr) if corr else 0.0)  # 確からしさ: パネルの見本との一致度の平均
 
 
@@ -644,4 +561,16 @@ def autofit_frame(frame, layout, ocr, matcher, nicknames, scale):
 
     regions, msgs, n, q = fit_battle(frame, lines, preset["regions"], preset["fit"]["battle_ref_size"],
                                      layout, read)
-    return {"ok": n > 0, "screen": "対戦画面", "messages": msgs, "regions": regions if n else None, "quality": q}
+    # 基準の位置のままの方が名前が多く読めるなら、そのまま使う (合わせ直しで、かえってずれることがあるので)
+    names0 = {"opp": [], "me": []}
+    for r in preset["regions"]:
+        sp = read(r)[0]
+        names0[r.get("side", "opp")].append(sp if sp and not sp.startswith("nick:") else "?")
+    n0 = sum(x != "?" for v in names0.values() for x in v)
+    if n0 >= max(n, 1) and all(any(x != "?" for x in v) for v in names0.values()):
+        sides = {"opp": "相手", "me": "自分"}
+        msgs = [f"{sides[k]}の名前欄: 基準の位置で読めました ({'、'.join(v)})" for k, v in names0.items()]
+        regions, n = [dict(r) for r in preset["regions"]], n0
+        q = max(q, 0.5 + 0.1 * n0)
+    return {"ok": n > 0, "screen": "対戦画面", "messages": msgs, "regions": regions if n else None, "quality": q,
+            "named": n}
