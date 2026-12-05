@@ -839,7 +839,8 @@ class Recognizer(threading.Thread):
         # 以後はそれで判定する (使う人のキャプチャの画質・機種に合わせる)
         from .autofit import has_user_templates
         # 使う人の画面から作った見本があれば判定はほぼ合うので、名前を読んで確かめるのはたまにでよい
-        if now - self.last_hud_name_try >= (15 if has_user_templates(layout) else 3):
+        # (ただし名前で確かめ始めたら (見本が合っていないかもしれない)、続けて 3 秒ごとに確かめる)
+        if now - self.last_hud_name_try >= (15 if has_user_templates(layout) and not self.hud_name_ok else 3):
             self.last_hud_name_try = now
             if self.names_match_parties(frame, cfg):
                 from .autofit import save_user_templates
