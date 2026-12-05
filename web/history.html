@@ -20,56 +20,89 @@
   header { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   h1 { font-size: 17px; margin: 0; }
   header a { color: var(--accent); font-size: 13px; }
-  main { padding: 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 16px; align-items: start; }
-  @media (max-width: 520px) { main { grid-template-columns: 1fr; padding: 12px; } }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; }
-  .panel.wide { grid-column: 1 / -1; }
+  main { padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+  /* 集計: ヘッダーの下からブラウザの高さいっぱい。長い表は枠の中でスクロール */
+  .stats { display: grid; gap: 12px; height: calc(100vh - 76px); min-height: 560px;
+           grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+           grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
+           grid-template-areas: "kpi kpi kpi" "opp me combo" "opp mega daily"; }
+  .stats .panel { display: flex; flex-direction: column; min-height: 0; }
+  .stats .scroll { flex: 1; min-height: 0; overflow: auto; }
+  .a-kpi { grid-area: kpi; } .a-opp { grid-area: opp; } .a-me { grid-area: me; }
+  .a-mega { grid-area: mega; } .a-combo { grid-area: combo; } .a-daily { grid-area: daily; }
+  .a-kpi { flex-direction: row !important; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .a-kpi .hint { margin: 0; flex: 1; min-width: 240px; }
+  h2 .hint { cursor: help; font-weight: 400; }
+  @media (max-width: 1600px) {  /* 表が枠に収まらない幅では、ポケモン別の表の勝率のバーを省いて数字だけにする */
+    #opp .rate .b, #me .rate .b { display: none; }
+    .stats { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); }
+    .poke span { max-width: 7em; }
+    th, td { padding-left: 4px; padding-right: 4px; }
+  }
+  @media (max-width: 1000px) {  /* 狭い画面では縦に並べる (ページをスクロール) */
+    .stats { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: none;
+             grid-template-areas: "kpi" "opp" "me" "combo" "mega" "daily"; }
+    .stats .scroll { max-height: 360px; }
+  }
+  @media (max-width: 600px) {  /* スマホ: 相手のポケモンの表は「パーティ率」を省く */
+    #opp td:nth-child(3), #opp th:nth-child(3) { display: none; }
+    .poke img { width: 24px; height: 24px; }
+  }
   .panel h2 { font-size: 14px; margin: 0 0 8px; }
   .hint { color: var(--sub); font-size: 12px; margin: 6px 0 0; }
   button { font: inherit; padding: 4px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
   button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   .periods { display: flex; gap: 6px; flex-wrap: wrap; }
-  .kpis { display: flex; gap: 28px; flex-wrap: wrap; align-items: baseline; margin-top: 10px; }
-  .kpi .v { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .kpis { display: flex; gap: 24px; flex-wrap: wrap; align-items: baseline; }
+  .kpi .v { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
   .kpi .l { color: var(--sub); font-size: 12px; }
   .win { color: var(--win); } .lose { color: var(--lose); }
   table { width: 100%; border-collapse: collapse; }
-  th { text-align: right; font-size: 12px; color: var(--sub); font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--line); cursor: pointer; white-space: nowrap; user-select: none; }
+  th { text-align: right; font-size: 12px; color: var(--sub); font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--line); cursor: pointer; white-space: nowrap; user-select: none;
+       position: sticky; top: 0; background: var(--panel); z-index: 1; }
   th:first-child { text-align: left; }
   th.sorted::after { content: " ▼"; font-size: 9px; }
-  td { padding: 3px 6px; border-top: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  td:first-child { text-align: left; white-space: normal; }
+  td { padding: 2px 6px; border-top: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td:first-child { text-align: left; }
+  .poke span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 9.5em; display: inline-block; vertical-align: middle; }
   .poke { display: inline-flex; align-items: center; gap: 4px; }
-  .poke img { width: 32px; height: 32px; object-fit: contain; }
+  .poke img { width: 28px; height: 28px; object-fit: contain; }
   .rate { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; }
-  .rate .b { width: 48px; height: 6px; background: var(--bar-bg); border-radius: 3px; overflow: hidden; }
+  .rate .b { width: 36px; height: 6px; background: var(--bar-bg); border-radius: 3px; overflow: hidden; }
   .rate .b i { display: block; height: 100%; background: var(--bar); }
   .muted { color: var(--sub); }
-  .scroll { max-height: 520px; overflow: auto; }
   .daily { display: flex; flex-direction: column; gap: 4px; }
   .day { display: grid; grid-template-columns: 90px 1fr 110px; gap: 8px; align-items: center; font-variant-numeric: tabular-nums; }
   .day .track { height: 10px; background: var(--bar-bg); border-radius: 5px; overflow: hidden; display: flex; }
   .day .track .w { background: var(--win); } .day .track .l { background: var(--lose); opacity: 0.75; }
   .combo { display: inline-flex; gap: 0; }
   .combo img { width: 30px; height: 30px; object-fit: contain; }
-  .battle { display: grid; grid-template-columns: 112px 120px 1fr; gap: 6px 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+  .battle { display: grid; grid-template-columns: 96px 128px auto minmax(0, 1fr); gap: 6px 28px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
   .battle:first-child { border-top: 0; }
   .battle .when { color: var(--sub); font-size: 12px; font-variant-numeric: tabular-nums; }
-  .battle .res button { width: 62px; padding: 2px 0; font-weight: 700; }
+  .battle .res { display: flex; align-items: center; gap: 2px; }
+  .battle .res button { width: 74px; padding: 2px 0; font-weight: 700; white-space: nowrap; }
   .battle .res button.win { border-color: var(--win); color: var(--win); }
   .battle .res button.lose { border-color: var(--lose); color: var(--lose); }
-  .battle .teams { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .team { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
-  .team .lab { font-size: 11px; color: var(--sub); width: 28px; }
-  .team img { width: 30px; height: 30px; object-fit: contain; opacity: 0.35; }
-  .team img.seen { opacity: 1; }
-  .team .mega { font-size: 10px; color: var(--accent); margin-left: 4px; }
-  .battle .del { border: 0; background: transparent; color: var(--sub); padding: 0 4px; }
+  .team { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .team .lab { font-size: 11px; color: var(--sub); width: 26px; flex: none; }
+  .team .pick { display: flex; gap: 2px; padding: 1px 4px; border: 2px solid var(--line); border-radius: 8px; min-height: 40px; align-items: center; }
+  .team.me .pick { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+  .team.opp .pick { border-color: color-mix(in srgb, var(--lose) 55%, transparent); }
+  .team .pick .p { position: relative; }
+  .team .pick img { width: 34px; height: 34px; object-fit: contain; display: block; }
+  .team .pick .m { position: absolute; right: -2px; bottom: -2px; font-size: 9px; font-weight: 800; color: #fff; background: var(--accent);
+                   border-radius: 4px; padding: 0 3px; line-height: 13px; }
+  .team .rest { display: flex; gap: 0; }
+  .team .rest img { width: 24px; height: 24px; object-fit: contain; opacity: 0.35; filter: grayscale(0.6); }
+  .team .none { font-size: 11px; color: var(--sub); padding: 0 4px; }
+  .battle .del { border: 0; background: transparent; color: var(--sub); padding: 0 4px; font-size: 12px; }
   .current { font-size: 11px; color: var(--accent); margin-left: 4px; }
   .empty { color: var(--sub); padding: 12px 0; }
-  @media (max-width: 520px) {
-    .battle { grid-template-columns: 1fr auto; }
-    .battle .teams { grid-column: 1 / -1; }
+  @media (max-width: 1000px) {
+    .battle { grid-template-columns: auto auto; }
+    .battle .team { grid-column: 1 / -1; }
   }
 </style>
 </head>
@@ -82,37 +115,37 @@
   <a href="/control">設定画面へ</a>
 </header>
 <main>
-  <section class="panel wide">
-    <h2>全体</h2>
-    <div class="kpis" id="kpis"></div>
-    <p class="hint">選出画面から結果画面（WIN / LOSE）まで自動で記録します。勝敗が読み取れなかった対戦は「結果不明」で、下の一覧で付け直せます（集計は勝敗の分かっている対戦だけ）。</p>
-  </section>
+  <!-- 集計: ブラウザの高さに収まるように並べる (長い表は枠の中でスクロール) -->
+  <div class="stats">
+    <section class="panel a-kpi">
+      <div class="kpis" id="kpis"></div>
+      <p class="hint">選出画面から結果画面（WIN / LOSE）まで自動で記録。集計は勝敗の分かっている対戦だけ（結果不明は下の一覧で付け直せます）。</p>
+    </section>
+    <section class="panel a-opp">
+      <h2>相手のポケモン <span class="hint" title="パーティ率: 何回の対戦で相手のパーティにいたか / 選出率: いたときに対戦に出てきた割合（場に出る前に勝負がついたものは数えられません）/ 勝率は自分の勝率">ⓘ</span></h2>
+      <div class="scroll"><table id="opp"></table></div>
+    </section>
+    <section class="panel a-me">
+      <h2>自分のポケモン <span class="hint" title="選出率: パーティにいたときに対戦に出した割合 / 勝率: 出した対戦の勝率">ⓘ</span></h2>
+      <div class="scroll"><table id="me"></table></div>
+    </section>
+    <section class="panel a-mega">
+      <h2>メガシンカ</h2>
+      <div class="scroll" id="mega"></div>
+    </section>
+    <section class="panel a-combo">
+      <h2>自分の選出（出したポケモンの組み合わせ）</h2>
+      <div class="scroll"><table id="combos"></table></div>
+    </section>
+    <section class="panel a-daily">
+      <h2>日ごと</h2>
+      <div class="scroll"><div class="daily" id="daily"></div></div>
+    </section>
+  </div>
   <section class="panel">
-    <h2>相手のポケモン</h2>
-    <div class="scroll"><table id="opp"></table></div>
-    <p class="hint">パーティ率: 何回の対戦で相手のパーティにいたか。選出率: いたときに対戦に出てきた割合（倒れる前に出てこなかったものは数えられません）。勝率は自分の勝率。</p>
-  </section>
-  <section class="panel">
-    <h2>自分のポケモン</h2>
-    <div class="scroll"><table id="me"></table></div>
-    <p class="hint">選出率: パーティにいたときに対戦に出した割合。勝率: 出した対戦の勝率。</p>
-  </section>
-  <section class="panel">
-    <h2>自分の選出（対戦に出したポケモンの組み合わせ）</h2>
-    <table id="combos"></table>
-  </section>
-  <section class="panel">
-    <h2>メガシンカ</h2>
-    <div id="mega"></div>
-  </section>
-  <section class="panel">
-    <h2>日ごと</h2>
-    <div class="daily" id="daily"></div>
-  </section>
-  <section class="panel wide">
     <h2>対戦一覧</h2>
     <div id="battles"></div>
-    <p class="hint">濃い画像が対戦に出てきたポケモン。勝敗のボタンを押すと 勝ち → 負け → 結果不明 と切り替わります。</p>
+    <p class="hint">左の枠が選出（対戦に出てきた）ポケモン、右の薄い画像が選出しなかったポケモン。「M」はメガシンカ。勝敗のボタンで 勝ち → 負け → 結果不明 と切り替わります。</p>
   </section>
 </main>
 <script>
@@ -134,7 +167,7 @@
     const key = sortState[id];
     const sorted = [...rows].sort((a, b) => (b[key] ?? -1) - (a[key] ?? -1) || b.in_party - a.in_party);
     $(id).innerHTML = `<tr><th>ポケモン</th>${cols.map(([k, l]) => `<th data-k="${k}" class="${k === key ? "sorted" : ""}">${l}</th>`).join("")}</tr>` +
-      (sorted.length ? sorted.map((r) => `<tr><td><span class="poke">${img(r)}${esc(r.display)}</span></td>${cols.map(([k, , f]) => `<td>${f(r)}</td>`).join("")}</tr>`).join("")
+      (sorted.length ? sorted.map((r) => `<tr><td><span class="poke">${img(r)}<span title="${esc(r.display)}">${esc(r.display)}</span></span></td>${cols.map(([k, , f]) => `<td>${f(r)}</td>`).join("")}</tr>`).join("")
         : `<tr><td colspan="${cols.length + 1}" class="empty">まだ記録がありません</td></tr>`);
     $(id).querySelectorAll("th[data-k]").forEach((th) => th.onclick = () => { sortState[id] = th.dataset.k; render(); });
   }
@@ -148,8 +181,8 @@
       ${t.unknown ? `<div class="kpi"><div class="v muted">${t.unknown}</div><div class="l">結果不明</div></div>` : ""}`;
     pokeTable("opp", s.opp_pokemon, [
       ["in_party", "回数", (r) => r.in_party], ["party_rate", "パーティ率", (r) => pct(r.party_rate)],
-      ["pick_rate", "選出率", (r) => pct(r.pick_rate)], ["win_rate_in_party", "いたときの勝率", (r) => rateCell(r.win_rate_in_party)],
-      ["win_rate_picked", "出てきたときの勝率", (r) => rateCell(r.win_rate_picked)]]);
+      ["pick_rate", "選出率", (r) => pct(r.pick_rate)], ["win_rate_in_party", "いた時の勝率", (r) => rateCell(r.win_rate_in_party)],
+      ["win_rate_picked", "出た時の勝率", (r) => rateCell(r.win_rate_picked)]]);
     pokeTable("me", s.my_pokemon, [
       ["picked", "出した回数", (r) => r.picked], ["pick_rate", "選出率", (r) => pct(r.pick_rate)],
       ["win_rate_picked", "勝率", (r) => rateCell(r.win_rate_picked)]]);
@@ -157,7 +190,7 @@
       ? `<tr><th>組み合わせ</th><th>回数</th><th>勝率</th></tr>` + s.my_combos.map((c) =>
           `<tr><td><span class="combo">${c.members.map((m) => img(m)).join("")}</span></td><td>${c.battles}</td><td>${rateCell(c.rate)}</td></tr>`).join("")
       : `<tr><td class="empty">まだ記録がありません</td></tr>`;
-    const megaRows = (rows) => rows.length ? rows.map((m) => `<tr><td><span class="poke">${img(m)}${esc(m.display)}</span></td><td>${m.battles} 回</td><td>${rateCell(m.rate)}</td></tr>`).join("")
+    const megaRows = (rows) => rows.length ? rows.map((m) => `<tr><td><span class="poke">${img(m)}<span title="${esc(m.display)}">${esc(m.display)}</span></span></td><td>${m.battles} 回</td><td>${rateCell(m.rate)}</td></tr>`).join("")
       : `<tr><td class="empty">なし</td></tr>`;
     $("mega").innerHTML = `<table><tr><th>自分がメガシンカ</th><th>回数</th><th>勝率</th></tr>${megaRows(s.mega.me)}</table>
       <table style="margin-top:10px"><tr><th>相手がメガシンカ</th><th>回数</th><th>自分の勝率</th></tr>${megaRows(s.mega.opp)}</table>`;
@@ -165,7 +198,15 @@
     $("daily").innerHTML = s.daily.length ? s.daily.map((d) => `<div class="day"><span>${esc(d.date.slice(5).replace("-", "/"))}</span>
       <span class="track" style="width:${d.battles / maxN * 100}%"><span class="w" style="flex:${d.wins}"></span><span class="l" style="flex:${d.battles - d.wins}"></span></span>
       <span>${d.wins}-${d.battles - d.wins}（${d.rate.toFixed(0)}%）</span></div>`).join("") : '<div class="empty">まだ記録がありません</div>';
-    const team = (lab, members, seen, mega) => `<div class="team"><span class="lab">${lab}</span>${members.map((m) => img(m, seen.includes(m.key) ? "seen" : "")).join("")}${mega ? `<span class="mega">メガ</span>` : ""}</div>`;
+    // 選出 (対戦に出てきた) ポケモンを前に枠で囲み、選出しなかったポケモンは後ろに小さく薄く
+    const team = (side, lab, members, seen, mega) => {
+      const keys = members.map((m) => m.key);
+      const picked = seen.map((k) => members.find((m) => m.key === k) || { key: k, display: k, sprite: null }).filter((m) => m.sprite);
+      const rest = members.filter((m) => !seen.includes(m.key));
+      const pick = picked.length ? picked.map((m) => `<span class="p">${img(m)}${mega === m.key ? '<span class="m" title="メガシンカ">M</span>' : ""}</span>`).join("")
+        : '<span class="none">選出不明</span>';
+      return `<div class="team ${side}"><span class="lab">${lab}</span><span class="pick" title="選出">${pick}</span><span class="rest" title="選出しなかった">${rest.map((m) => img(m)).join("")}</span></div>`;
+    };
     const resLabel = { win: "勝ち", lose: "負け" };
     $("battles").innerHTML = data.records.length ? data.records.map((r) => {
       const d = new Date(r.started_at);
@@ -173,7 +214,7 @@
       return `<div class="battle"><span class="when">${when}${r.id === data.current ? '<span class="current">記録中</span>' : ""}</span>
         <span class="res"><button class="${r.result || ""}" data-id="${r.id}" data-res="${r.result || ""}">${resLabel[r.result] || "結果不明"}</button>
           <button class="del" data-del="${r.id}" title="この対戦の記録を消す">削除</button></span>
-        <span class="teams">${team("自分", r.me, r.seen.me, r.mega && r.mega.me)}${team("相手", r.opp, r.seen.opp, r.mega && r.mega.opp)}</span></div>`;
+        ${team("me", "自分", r.me, r.seen.me, r.mega && r.mega.me)}${team("opp", "相手", r.opp, r.seen.opp, r.mega && r.mega.opp)}</div>`;
     }).join("") : '<div class="empty">まだ記録がありません。選出画面から対戦を始めると自動で記録されます。</div>';
   }
 
