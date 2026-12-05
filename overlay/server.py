@@ -142,11 +142,21 @@ def make_handler(app: App):
                 recs = hist.list(days) if hist else []
                 from .names import mega_forms_of
 
-                def dec(k):  # パーティのポケモン: 名前・画像と、メガシンカできるならメガシンカ後の姿の一覧
+                roster = app.usage.roster()
+                by_species = {}
+                for k in roster:  # Champions で使える、姿の違うフォルム (シャリタツ・ロトム等。性別違いは除く)
+                    by_species.setdefault((resolve(k, app.usage) or {}).get("species"), []).append(k)
+
+                def brief(k):
+                    i = resolve(k, app.usage) or {}
+                    return {"key": k, "display": i.get("display") or k, "sprite": i.get("sprite")}
+
+                def dec(k):  # パーティのポケモン: 名前・画像、メガシンカ後の姿の一覧、切り替えられる姿の一覧
                     info = resolve(k, app.usage) or {}
-                    megas = [{"key": f, "display": (resolve(f, app.usage) or {}).get("display") or f,
-                              "sprite": (resolve(f, app.usage) or {}).get("sprite")} for f in mega_forms_of(k)]
-                    return {"key": k, "display": info.get("display") or k, "sprite": info.get("sprite"), "megas": megas}
+                    forms = list(dict.fromkeys(by_species.get(info.get("species"), [])))
+                    if len(forms) < 2 or any(f.endswith(("-F", "-M")) for f in forms) or k not in forms:
+                        forms = []
+                    return dict(brief(k), megas=[brief(f) for f in mega_forms_of(k)], forms=[brief(f) for f in forms])
                 from .history import mega_form_of
 
                 def mega_info(r):  # メガシンカしたポケモン: {side: {key: メガシンカ前, sprite/display: メガシンカ後}}
@@ -329,7 +339,7 @@ def make_handler(app: App):
                          layout_label=PRESETS.get(app.cfg.get("layout"), {}).get("label", ""))
                 return self._json(r)
             if path == "/api/history/edit":  # 勝敗の付け直し {id, result: win/lose/null} / メモ {id, note}
-                fields = {k: body[k] for k in ("result", "note", "seen", "mega") if k in body}
+                fields = {k: body[k] for k in ("result", "note", "seen", "mega", "form") if k in body}
                 try:
                     ok = app.state.history is not None and app.state.history.edit(str(body.get("id", "")), **fields)
                 except OSError as e:

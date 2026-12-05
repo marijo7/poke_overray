@@ -180,3 +180,19 @@ class TestEditMega(unittest.TestCase):
         self.assertEqual(h.list()[0]["mega"]["me"], "Garchomp")
         h.edit(rid, mega={"side": "me", "form": None})
         self.assertIsNone(h.list()[0]["mega"]["me"])
+
+
+class TestEditForm(unittest.TestCase):
+    def test_edit_form(self):
+        h = History(Path(tempfile.mkdtemp()) / "h.json")
+        rec = h.start("switch")
+        rec.update(me=["Tatsugiri", "Dondozo"], opp=["Heatran"])
+        rec["seen"]["me"] = ["Tatsugiri"]
+        rec["mega"]["me"], rec["mega_form"]["me"] = "Tatsugiri", "Tatsugiri-Curly-Mega"
+        h.edit(rec["id"], form={"side": "me", "from": "Tatsugiri", "to": "Tatsugiri-Droopy"})
+        r = h.list()[0]
+        self.assertEqual(r["me"], ["Tatsugiri-Droopy", "Dondozo"])
+        self.assertEqual(r["seen"]["me"], ["Tatsugiri-Droopy"])
+        self.assertEqual((r["mega"]["me"], r["mega_form"]["me"]), ("Tatsugiri-Droopy", "Tatsugiri-Droopy-Mega"))
+        h.edit(rec["id"], form={"side": "me", "from": "Dondozo", "to": "Heatran"})  # 別のポケモンには変えられない
+        self.assertEqual(h.list()[0]["me"], ["Tatsugiri-Droopy", "Dondozo"])
