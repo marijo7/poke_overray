@@ -144,7 +144,7 @@ def make_handler(app: App):
                 hist = app.state.history
                 recs = (hist.list(start=season.get("start"), end=season.get("end")) if season
                         else hist.list(days)) if hist else []
-                # 使った PT ごとに分ける (?party=PT の id で絞る)
+                # 使ったパーティごとに分ける (?party=パーティの id で絞る)
                 from .history import party_groups
                 parties, assign = party_groups(recs, app.usage)
                 party = q.get("party", [""])[0]

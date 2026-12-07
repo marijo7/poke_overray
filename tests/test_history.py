@@ -116,17 +116,19 @@ class TestHistory(unittest.TestCase):
         self.assertEqual(rec["seen"]["opp"], ["Heatran", "Charizard"])
 
     def test_party_groups(self):
-        # 使った PT ごとに分ける: 6 匹の種族の組み合わせ (並び・姿の違いは同じ PT)。
-        # 6 匹そろっていない記録は、それを含む PT へ
+        # パーティごとに分ける: 6 匹の組み合わせ (並び順は問わない)。シャリタツの姿が違えば別のパーティ。
+        # 6 匹そろっていない・姿の分からない記録は、当てはまるパーティへ
         a = ["Tatsugiri-Stretchy", "Dondozo", "Salamence", "Sylveon", "Glimmora", "Kingambit"]
         b = ["Garchomp", "Lucario", "Armarouge", "Rillaboom", "Incineroar", "Amoonguss"]
         self.play(a, ["Heatran"], ["Dondozo"], [], "win")
-        self.play(["Dondozo", "Tatsugiri", "Salamence", "Sylveon", "Glimmora", "Kingambit"], ["Heatran"], [], [], "lose")
+        self.play(["Dondozo", "Tatsugiri-Stretchy", "Salamence", "Sylveon", "Glimmora", "Kingambit"], ["Heatran"], [], [], "lose")
+        self.play(["Tatsugiri", "Dondozo", "Salamence", "Sylveon", "Glimmora", "Kingambit"], ["Heatran"], [], [], "win")  # そった
         self.play(a[:4], ["Heatran"], [], [], "win")  # 4 匹しか読めなかった
+        self.play(["シャリタツ"] + a[1:], ["Heatran"], [], [], "lose")  # 姿が分からない
         self.play(b, ["Heatran"], [], [], "win")
         parties, assign = party_groups(self.h.list(), self.u)
-        self.assertEqual([(x["records"], x["battles"], x["wins"]) for x in parties], [(3, 3, 2), (1, 1, 1)])
-        self.assertEqual(len(set(assign.values())), 2)
+        self.assertEqual([(x["records"], x["battles"], x["wins"]) for x in parties], [(4, 4, 2), (1, 1, 1), (1, 1, 1)])
+        self.assertEqual(len(set(assign.values())), 3)
 
     def test_edit_and_delete(self):
         self.play(["Garchomp"], ["Heatran"], ["Garchomp"], ["Heatran"], None)

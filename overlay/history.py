@@ -296,25 +296,33 @@ class History:
 
 
 def party_groups(records, usage):
-    """自分のパーティ (使った PT) ごとに対戦を分ける。PT は 6 匹の種族の組み合わせで見る (姿の違いは同じ PT)。
-    6 匹そろっていない記録 (読み取れなかった等) は、それを含む 6 匹の PT のうち、いちばん多く使ったものに入れる。
-    戻り値: (PT の一覧 [{"id", "members": 最新の対戦の並び, "battles", "wins"}], {記録の id: PT の id})"""
+    """自分のパーティごとに対戦を分ける。パーティは 6 匹の組み合わせ (並び順は問わない)。
+    姿 (シャリタツのそった・のびたすがた等) が違えば別のパーティ。
+    6 匹そろっていない記録 (読み取れなかった等) や、姿の分からない「シャリタツ」を含む記録は、
+    それに当てはまる 6 匹のパーティのうち、いちばん多く使ったものに入れる。
+    戻り値: (パーティの一覧 [{"id", "members": 最新の対戦の並び, "battles", "wins"}], {記録の id: パーティの id})"""
     def sig(r):
-        return frozenset(sp for sp in (_species(k, usage) for k in r.get("me") or []) if sp)
+        return frozenset(r.get("me") or [])
+
+    def sure(s_):  # 6 匹そろっていて、姿の分からないキーが無い
+        return len(s_) >= 6 and not any(_vague(k) for k in s_)
+
+    def fits(s_, f):  # 一部だけ・姿の分からない記録 s_ が、パーティ f に当てはまるか
+        sps = {_species(k, usage) for k in f}
+        return all(k in f or (_vague(k) and _species(k, usage) in sps) for k in s_)
 
     full = defaultdict(list)
     for r in records:
-        s_ = sig(r)
-        if len(s_) >= 6:
-            full[s_].append(r)
+        if sure(sig(r)):
+            full[sig(r)].append(r)
     assign = {}
     groups = defaultdict(list)
     for r in records:
         s_ = sig(r)
         if not s_:
             continue
-        if s_ not in full:  # 6 匹そろっていない: それを含む PT へ (無ければそのまま 1 つの PT)
-            sup = [f for f in full if s_ <= f]
+        if s_ not in full:
+            sup = [f for f in full if fits(s_, f)]
             if sup:
                 s_ = max(sup, key=lambda f: len(full[f]))
         key = "-".join(sorted(s_))
@@ -327,7 +335,7 @@ def party_groups(records, usage):
         out.append({"id": key, "members": list(latest.get("me") or []), "battles": len(done),
                     "wins": sum(1 for r in done if r["result"] == "win"), "records": len(rs),
                     "last": latest["started_at"]})
-    out.sort(key=lambda x: x["last"], reverse=True)   # よく使った PT から (同じ回数なら最近使った方から)
+    out.sort(key=lambda x: x["last"], reverse=True)   # よく使ったパーティから (同じ回数なら最近使った方から)
     out.sort(key=lambda x: -x["records"])
     return out, assign
 
