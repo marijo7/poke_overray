@@ -23,7 +23,15 @@
   main { padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
   /* 集計: ヘッダーの下からブラウザの高さいっぱい。長い表は枠の中でスクロール */
-  .stats { display: grid; gap: 12px; height: calc(100vh - 84px); min-height: 560px;
+  /* 使った PT ごとの切り替え (1 行。多いときは横にスクロール) */
+  .ptbar { display: flex; gap: 6px; align-items: center; height: 40px; padding: 0 16px; border-bottom: 1px solid var(--line);
+           overflow-x: auto; overflow-y: hidden; white-space: nowrap; }
+  .ptbar .lab { color: var(--sub); font-size: 12px; margin-right: 2px; }
+  .ptbar button { display: inline-flex; align-items: center; gap: 1px; padding: 1px 8px 1px 4px; height: 30px; flex: none; }
+  .ptbar button img { width: 24px; height: 24px; object-fit: contain; }
+  .ptbar button .n { font-size: 12px; margin-left: 5px; color: var(--sub); font-variant-numeric: tabular-nums; }
+  .ptbar button.on .n { color: #fff; }
+  .stats { display: grid; gap: 12px; height: calc(100vh - 124px); min-height: 560px;
            grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.3fr) minmax(0, 1fr);
            grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
            grid-template-areas: "kpi kpi kpi" "list opp me" "list opp combo" "list mega daily"; }
@@ -140,6 +148,7 @@
   </div>
   <a href="/control">設定画面へ</a>
 </header>
+<nav class="ptbar" id="ptbar" title="使った PT で絞り込む"></nav>
 <main>
   <!-- 集計: ブラウザの高さに収まるように並べる (長い表は枠の中でスクロール) -->
   <div class="stats">
@@ -180,12 +189,12 @@
   const pct = (v) => v == null ? '<span class="muted">-</span>' : `${v.toFixed(0)}%`;
   const rateCell = (v) => v == null ? '<span class="muted">-</span>' : `<span class="rate">${v.toFixed(0)}%<span class="b"><i style="width:${v}%"></i></span></span>`;
   // 表示する期間: 直近の日数 (days) か、シーズン (season)。最初は今のシーズン
-  let days = 0, season = "", data = null;
+  let days = 0, season = "", data = null, party = "";  // party: 絞り込む PT の id (空ならすべて)
   try {
     const saved = JSON.parse(localStorage.getItem("history_period") || "null");
-    if (saved) { days = +saved.days || 0; season = saved.season || ""; } else season = "current";
+    if (saved) { days = +saved.days || 0; season = saved.season || ""; party = saved.party || ""; } else season = "current";
   } catch (e) { season = "current"; }
-  const savePeriod = () => { try { localStorage.setItem("history_period", JSON.stringify({ days, season })); } catch (e) {} };
+  const savePeriod = () => { try { localStorage.setItem("history_period", JSON.stringify({ days, season, party })); } catch (e) {} };
   const sortState = { opp: "in_party", me: "picked" };
 
   async function post(url, body) {
@@ -354,6 +363,19 @@
     sel.classList.toggle("on", !!chosen);
   }
 
+  // 使った PT (6 匹の組み合わせ) の切り替え。よく使った PT から並べる
+  function renderParties(list, chosen) {
+    const all = list.reduce((a, x) => a + x.records, 0);
+    $("ptbar").innerHTML = `<span class="lab">使った PT</span><button data-pt="" class="${chosen ? "" : "on"}">すべて<span class="n">${all}</span></button>` +
+      list.map((x) => `<button data-pt="${esc(x.id)}" class="${x.id === chosen ? "on" : ""}" title="${esc(x.members.map((m) => m.display).join("・"))}（${x.battles} 戦 ${x.wins} 勝）">${
+        x.members.map((m) => img(m)).join("")}<span class="n">${x.records}</span></button>`).join("");
+  }
+  $("ptbar").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pt]"); if (!b) return;
+    party = b.dataset.pt; savePeriod();
+    load();
+  });
+
   async function load() {
     try {
       let q = `days=${days}`;
@@ -366,8 +388,11 @@
         if (season) q = `season=${encodeURIComponent(season)}`; else q = `days=${days}`;
       }
       document.querySelectorAll("#periods button").forEach((b) => b.classList.toggle("on", !season && +b.dataset.days === days));
+      if (party) q += `&party=${encodeURIComponent(party)}`;
       data = await (await fetch(`/api/history?${q}`, { cache: "no-store" })).json();
+      party = data.party || "";  // この期間に無い PT なら「すべて」に戻る
       renderSeasons(data.seasons || [], season);
+      renderParties(data.parties || [], party);
       // ツールを更新したら、このページも新しいものに読み込み直す
       if (data.app_version) { if (window.__appVersion && window.__appVersion !== data.app_version) location.reload(); window.__appVersion = data.app_version; }
       render();

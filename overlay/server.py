@@ -144,6 +144,14 @@ def make_handler(app: App):
                 hist = app.state.history
                 recs = (hist.list(start=season.get("start"), end=season.get("end")) if season
                         else hist.list(days)) if hist else []
+                # 使った PT ごとに分ける (?party=PT の id で絞る)
+                from .history import party_groups
+                parties, assign = party_groups(recs, app.usage)
+                party = q.get("party", [""])[0]
+                if party and any(x["id"] == party for x in parties):
+                    recs = [r for r in recs if assign.get(r["id"]) == party]
+                else:
+                    party = ""
                 from .names import mega_forms_of
 
                 roster = app.usage.roster()
@@ -177,7 +185,9 @@ def make_handler(app: App):
                 out = [dict(r, me=[dec(k) for k in r["me"]], opp=[dec(k) for k in r["opp"]],
                             seen={s: r["seen"].get(s, []) for s in ("me", "opp")}, mega_view=mega_info(r))
                        for r in reversed(recs)]
+                parties_view = [dict(x, members=[brief(k) for k in x["members"]]) for x in parties]
                 return self._json({"records": out, "summary": summarize(recs, app.usage),
+                                   "parties": parties_view, "party": party,
                                    "current": recording_id(hist, app.state),
                                    "app_version": WEB_VERSION, "seasons": seasons})
             if path == "/api/state":

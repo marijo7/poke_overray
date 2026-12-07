@@ -295,6 +295,43 @@ class History:
         return recs
 
 
+def party_groups(records, usage):
+    """自分のパーティ (使った PT) ごとに対戦を分ける。PT は 6 匹の種族の組み合わせで見る (姿の違いは同じ PT)。
+    6 匹そろっていない記録 (読み取れなかった等) は、それを含む 6 匹の PT のうち、いちばん多く使ったものに入れる。
+    戻り値: (PT の一覧 [{"id", "members": 最新の対戦の並び, "battles", "wins"}], {記録の id: PT の id})"""
+    def sig(r):
+        return frozenset(sp for sp in (_species(k, usage) for k in r.get("me") or []) if sp)
+
+    full = defaultdict(list)
+    for r in records:
+        s_ = sig(r)
+        if len(s_) >= 6:
+            full[s_].append(r)
+    assign = {}
+    groups = defaultdict(list)
+    for r in records:
+        s_ = sig(r)
+        if not s_:
+            continue
+        if s_ not in full:  # 6 匹そろっていない: それを含む PT へ (無ければそのまま 1 つの PT)
+            sup = [f for f in full if s_ <= f]
+            if sup:
+                s_ = max(sup, key=lambda f: len(full[f]))
+        key = "-".join(sorted(s_))
+        assign[r["id"]] = key
+        groups[key].append(r)
+    out = []
+    for key, rs in groups.items():
+        latest = max(rs, key=lambda r: r["started_at"])
+        done = [r for r in rs if r.get("result") in ("win", "lose")]
+        out.append({"id": key, "members": list(latest.get("me") or []), "battles": len(done),
+                    "wins": sum(1 for r in done if r["result"] == "win"), "records": len(rs),
+                    "last": latest["started_at"]})
+    out.sort(key=lambda x: x["last"], reverse=True)   # よく使った PT から (同じ回数なら最近使った方から)
+    out.sort(key=lambda x: -x["records"])
+    return out, assign
+
+
 def summarize(records, usage):
     """集計: 全体・日ごと・相手のポケモン別・自分のポケモン別・自分の選出の組み合わせ・メガシンカ"""
     done = [r for r in records if r.get("result") in ("win", "lose")]

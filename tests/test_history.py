@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from overlay.history import History, _base_key, summarize
+from overlay.history import History, _base_key, party_groups, summarize
 from overlay.recognizer import Recognizer, State
 from overlay.usage import UsageDB
 
@@ -114,6 +114,19 @@ class TestHistory(unittest.TestCase):
         rec = self.h.list()[0]
         self.assertEqual(rec["opp"], ["Charizard", "Kingambit", "Heatran"])
         self.assertEqual(rec["seen"]["opp"], ["Heatran", "Charizard"])
+
+    def test_party_groups(self):
+        # 使った PT ごとに分ける: 6 匹の種族の組み合わせ (並び・姿の違いは同じ PT)。
+        # 6 匹そろっていない記録は、それを含む PT へ
+        a = ["Tatsugiri-Stretchy", "Dondozo", "Salamence", "Sylveon", "Glimmora", "Kingambit"]
+        b = ["Garchomp", "Lucario", "Armarouge", "Rillaboom", "Incineroar", "Amoonguss"]
+        self.play(a, ["Heatran"], ["Dondozo"], [], "win")
+        self.play(["Dondozo", "Tatsugiri", "Salamence", "Sylveon", "Glimmora", "Kingambit"], ["Heatran"], [], [], "lose")
+        self.play(a[:4], ["Heatran"], [], [], "win")  # 4 匹しか読めなかった
+        self.play(b, ["Heatran"], [], [], "win")
+        parties, assign = party_groups(self.h.list(), self.u)
+        self.assertEqual([(x["records"], x["battles"], x["wins"]) for x in parties], [(3, 3, 2), (1, 1, 1)])
+        self.assertEqual(len(set(assign.values())), 2)
 
     def test_edit_and_delete(self):
         self.play(["Garchomp"], ["Heatran"], ["Garchomp"], ["Heatran"], None)
