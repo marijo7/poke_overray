@@ -147,3 +147,23 @@ class TestBattleScreen(unittest.TestCase):
         self.assertTrue(rec.battle_screen(frame, cfg))   # 色で分からなくても名前で
         self.assertTrue(rec.battle_screen(frame, cfg))   # 数秒は名前を読まずにそのまま
         self.assertEqual(len(calls), 1)
+
+
+class TestOppNickname(unittest.TestCase):
+    """相手のニックネームは保存せず、その対戦の間だけ覚える"""
+
+    def test_opp_nick_not_saved(self):
+        from overlay.nicknames import NicknameDB
+        with tempfile.TemporaryDirectory() as d:
+            db = NicknameDB(Path(d) / "nick.json")
+            st = State(UsageDB(), nicknames=db)
+            st.add_unknown_nick("ポチ", "opp")
+            st.label_nickname("ポチ", "ガブリアス")
+            self.assertEqual(db.list(), [])  # 保存しない
+            self.assertEqual(resolve(st.nick_match("ポチ", "opp"), st.usage)["species"], "ガブリアス")
+            self.assertIsNone(st.nick_match("ポチ", "me"))
+            st.reset()
+            self.assertIsNone(st.nick_match("ポチ", "opp"))  # 次の対戦では忘れる
+            st.label_nickname("タマ", "ニンフィア", side="me")
+            self.assertEqual(len(db.list()), 1)  # 自分のは保存する
+            self.assertFalse((Path(d) / "x").exists())

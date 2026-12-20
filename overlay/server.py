@@ -315,7 +315,8 @@ def make_handler(app: App):
                 if body.get("ident") and dbg.get("text") and dbg.get("via") in ("unknown", "portrait", "nickname"):
                     from .nicknames import looks_like_name
                     if looks_like_name(dbg["text"]):
-                        app.state.label_nickname(dbg["text"], app.state.slots[body["id"]]["ident"])
+                        app.state.label_nickname(dbg["text"], app.state.slots[body["id"]]["ident"],
+                                                 side=region.get("side", "opp"))
                 if body.get("ident") and app.recognizer is not None:
                     app.recognizer.learn_portrait(body.get("id"), app.state.slots[body["id"]]["ident"])
                 return self._json({"ok": True})

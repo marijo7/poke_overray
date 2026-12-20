@@ -32,13 +32,16 @@ def looks_like_name(text: str) -> bool:
 
 class NicknameDB:
     def __init__(self, path: Path = NICK_PATH):
+        """path=None: ファイルに保存しない (相手のニックネームを、その対戦の間だけ覚える用)"""
         self.path = path
         self.lock = threading.Lock()
         self.items = {}  # key -> {"nick": 表示用, "ident": ポケモン (採用率データのキー or 日本語名)}
-        if path.exists():
+        if path is not None and path.exists():
             self.items = json.loads(path.read_text(encoding="utf-8"))
 
     def _save(self):
+        if self.path is None:
+            return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps(self.items, ensure_ascii=False, indent=1), encoding="utf-8")
 

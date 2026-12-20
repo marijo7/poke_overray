@@ -34,7 +34,8 @@ class State:
 
     def __init__(self, usage_db, my_party=None, icons=None, nicknames=None):
         self.usage = usage_db
-        self.nicknames = nicknames if nicknames is not None else NicknameDB()
+        self.nicknames = nicknames if nicknames is not None else NicknameDB()  # 自分のニックネーム (保存する)
+        self.opp_nicks = NicknameDB(path=None)  # 相手のニックネーム: その対戦の間だけ覚える (保存しない)
         self.unknown_nicks = {}  # nick_key -> {"nick", "side"}: 何のポケモンか分からないニックネーム
         self.icons = icons     # IconDB (選出画面のアイコン照合)
         self.icon_crops = {}   # 未登録アイコンの切り出し画像 uid -> PIL.Image
@@ -114,6 +115,10 @@ class State:
         self.icon_guess.pop(uid, None)
         self.parties["opp"] = [key if m == "icon:" + uid else m for m in self.parties["opp"]]
 
+    def nick_match(self, text, side="me"):
+        """ニックネーム → ポケモン。相手のはその対戦で教えてもらった分だけ (別の人の同じニックネームと混ざらないように)"""
+        return (self.opp_nicks if side == "opp" else self.nicknames).match(text)
+
     def add_unknown_nick(self, nick, side, cands=None):
         """cands: 絵から見て近いポケモン (設定画面で候補のボタンにする)"""
         with self.lock:
@@ -127,16 +132,19 @@ class State:
             if cands:
                 item["cands"] = list(cands)
 
-    def label_nickname(self, nick, name):
+    def label_nickname(self, nick, name, side=None):
         """ニックネームに対応するポケモンを登録し、パーティ内の仮表示 (nick:) を置き換える。戻り値: 登録したキー"""
         with self.lock:
             info = self._resolve(name)
             if not info or not info.get("species"):
                 return None
             key = info["key"]
-            self.nicknames.set(nick, key)
             k = nick_key(nick)
-            self.unknown_nicks.pop(k, None)
+            item = self.unknown_nicks.pop(k, None)
+            if (side or (item or {}).get("side")) == "opp":
+                self.opp_nicks.set(nick, key)  # 相手のニックネームは保存しない (この対戦の間だけ)
+            else:
+                self.nicknames.set(nick, key)
             for side in ("me", "opp"):
                 self.parties[side] = [key if (m.startswith("nick:") and nick_key(m[5:]) == k) else m
                                       for m in self.parties[side]]
@@ -202,6 +210,7 @@ class State:
             self.type_crops.clear()
             self.icon_guess.clear()
             self.unknown_nicks.clear()  # 未登録ニックネームの入力欄も対戦ごとに消す (登録済みのニックネームは残す)
+            self.opp_nicks.items.clear()  # 相手のニックネームは対戦ごとに忘れる
             self.mega_used.clear()
             self.member_uid.clear()
             self.icon_fixed.clear()
@@ -865,7 +874,7 @@ class Recognizer(threading.Thread):
                 ok.add(side)  # 分からなかった枠のポケモン (はっきり読めたときだけ)
                 continue
             if not sp and read[2]:  # 登録済みのニックネーム
-                nick = self.state.nicknames.match(read[3])
+                nick = self.state.nick_match(read[3], side)
                 sp = resolve(nick, usage).get("species") if nick else None
             if sp in party:
                 ok.add(side)
@@ -899,7 +908,7 @@ class Recognizer(threading.Thread):
             hint, via = None, "name"
             if not species and texts and looks_like_name(text):
                 # ポケモン名ではない = ニックネーム。登録済みならそれ、無ければ顔画像で判定
-                hint, via = self.state.nicknames.match(text), "nickname"
+                hint, via = self.state.nick_match(text, r.get("side", "opp")), "nickname"
                 if not hint:
                     hint, via = self.identify_by_portrait(frame, r), "portrait"
                 if not hint:
@@ -1115,7 +1124,7 @@ class Recognizer(threading.Thread):
             return species, score
         text = " / ".join(texts or [])
         if not species and text:
-            if self.state.nicknames.match(text):
+            if self.state.nick_match(text, side):
                 return species, score  # 登録済みのニックネーム → いつもの処理に任せる
             k = nick_key(text)
             for m in party:  # まだ何のポケモンか分からない自分のニックネーム
@@ -1154,7 +1163,7 @@ class Recognizer(threading.Thread):
             sp, sc = self.matcher.match(t)
             if sp and sc > score:
                 species, score = sp, sc
-        if not species and not (texts and self.state.nicknames.match(text)):
+        if not species and not (texts and self.state.nick_match(text, r.get("side", "opp"))):
             # 読めなかったら、白い文字だけを取り出してもう一度 (選出画面の文字で効果があった方法)
             texts2 = self.ocr.recognize(self.white_text(crop))
             for t in texts2:
