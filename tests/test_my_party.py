@@ -64,6 +64,13 @@ class TestMyPartyRead(unittest.TestCase):
         self.run_frames(rec, 2)
         self.assertEqual(resolve(st.parties["me"][-1], st.usage)["species"], "ニンフィア")
 
+    def test_unread_slot_keeps_saved_member(self):
+        # 6 匹目が読めなくても、設定画面で入れたポケモンは消さない
+        rec, st = self.make([["ヤバソチャ"], ["ドリュウズ"], ["バンギラス"], ["ムクホーク"], ["ミロカロス"], ["???"]])
+        st.set_party("me", ["ヤバソチャ", "ドリュウズ", "バンギラス", "ムクホーク", "ミロカロス", "ガブリアス"])
+        self.run_frames(rec, 3)
+        self.assertEqual(len(st.parties["me"]), 6)
+        self.assertEqual(st.parties["me"][-1], "ガブリアス")
 
     def test_remembered_form(self):
         # 対戦の履歴で直して覚えた姿 (色違いののびたすがた) を、選出画面の「シャリタツ」に使う

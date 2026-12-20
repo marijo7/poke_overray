@@ -664,6 +664,19 @@ class Recognizer(threading.Thread):
                     self.preview_my_score[i] = score
                 self.preview_my[i] = sp
             mine = [m for m in self.preview_my if m]
+            if n - 2 <= len(mine) < n:
+                # 読めなかった枠は、登録済み (設定画面で入れた分を含む) のパーティから補う。
+                # 読めた分だけで上書きして、手で入れたポケモンが消えないように
+                have = {resolve(m, self.state.usage)["species"] for m in mine if not m.startswith("nick:")}
+                for m in self.state.base_my:
+                    if len(mine) >= n:
+                        break
+                    if m.startswith("nick:"):
+                        continue
+                    sp_ = resolve(m, self.state.usage)["species"]
+                    if sp_ not in have:
+                        mine.append(m)
+                        have.add(sp_)
             if len(mine) >= n - 2 and mine != self.state.parties["me"]:
                 log.info("自分のパーティを登録: %s", "、".join(mine))
                 self.state.set_party("me", mine)
