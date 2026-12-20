@@ -1244,6 +1244,13 @@ class Recognizer(threading.Thread):
             return  # メガシンカは 1 回の対戦で 1 人 1 匹まで (もう別のポケモンがメガシンカしている)
         if score >= thr:
             cand = key if key != species else None  # 覚えた見た目 (通常 / メガシンカ後) と一致
+            if cand and len(forms) > 1:
+                # X/Y があるものは、覚えた見た目より形を優先 (以前に色違いで取り違えて覚えた見た目を直す)
+                shape = self.pick_mega_by_shape(outer, forms)
+                if shape and shape != cand:
+                    log.info("%s: 覚えたメガシンカの見た目 (%s) より形が近い %s にする", r["id"], cand, shape)
+                    self.forget_portrait(cand, side)
+                    cand = shape
         else:
             # 覚えた「通常」の見た目と違う。状態異常のマーク・選択中の光・技のエフェクトでも変わるので、
             # Champions の画像で「通常の姿」と「メガシンカ後の姿」のどちらに近いかを確かめる
@@ -1268,7 +1275,21 @@ class Recognizer(threading.Thread):
             return None
         scored = {k: (c + e) / 2 for k, c, e in self.champ.rank(outer, [base, *megas])}
         best = max(megas, key=lambda k: scored.get(k, -1))
-        return best if scored.get(best, -1) - scored.get(base, -1) >= 0.04 else None
+        if scored.get(best, -1) - scored.get(base, -1) < 0.04:
+            return None
+        return self.pick_mega_by_shape(outer, megas) or best
+
+    def pick_mega_by_shape(self, outer, megas):
+        """メガシンカ先が複数 (リザードン X/Y 等) なら、形 (シルエット) で選ぶ。
+        色違いは色が通常と違うので、色で比べると取り違える (色違いのリザードン Y は黒いので、黒い X に近く見える)。
+        形の差がはっきりしなければ None"""
+        megas = [f for f in megas if self.champ.path(f)]
+        if len(megas) < 2:
+            return None
+        ranked = self.champ.shape_rank(outer, megas)
+        if len(ranked) >= 2 and ranked[0][1] - ranked[1][1] >= 0.05:
+            return ranked[0][0]
+        return None
 
     def identify_by_portrait(self, frame, r):
         """ニックネームで名前が分からないとき、名前の横の顔画像を覚えた顔と照合する。
@@ -1318,6 +1339,13 @@ class Recognizer(threading.Thread):
             return info["key"]  # メガシンカ後は別の見た目
         female = key.endswith("#F") or (info.get("key") or "").endswith("-F") or "♀" in (info.get("display") or "")
         return info["species"] + ("♀" if female else "")  # オス・メスで見た目が違うポケモンは別
+
+    def forget_portrait(self, key, side):
+        """間違えて覚えた顔画像を消す"""
+        g = self._portrait_group(key)
+        for it in self.portraits.list():
+            if self._portrait_group(it["key"]) == g and self._portrait_side(it) == side:
+                self.portraits.remove(it["id"])
 
     def add_portrait(self, inner, key, side, force=False):
         """顔画像を覚える。同じポケモン・同じ側でほとんど同じ画像があれば覚えない。

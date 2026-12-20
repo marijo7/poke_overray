@@ -51,6 +51,9 @@ class StubChamp:
             out.append((k, v, v))
         return sorted(out, key=lambda x: -x[1])
 
+    def shape_rank(self, crop, keys):  # 形では差が付かない (色+輪郭の結果で決まる)
+        return [(k, 0.5) for k in keys if k in self.map]
+
 
 class TestMega(unittest.TestCase):
     def setUp(self):

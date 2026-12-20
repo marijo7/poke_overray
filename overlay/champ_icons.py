@@ -87,6 +87,31 @@ class ChampionIcons:
             self._templates[(key, H)] = temps
         return temps
 
+    def shape_rank(self, crop: Image.Image, keys):
+        """形 (シルエット) だけで比べる。色違い (色が通常と違う) でも形は同じなので、
+        メガリザードン X/Y のように色で取り違えやすいものの見分けに使う。
+        背景 (枠の外周の色) と違う画素をポケモンとみなし、Champions の画像の形と比べる。戻り値: [(キー, 一致度), ...] 高い順"""
+        g = crop.convert("RGB").resize((max(1, round(crop.width * H / crop.height)), H), Image.BILINEAR)
+        a = _color(g)
+        q = (a // 24).astype(np.int32)  # いちばん多い色 = 名前欄の背景 (ピンク / 青紫)
+        code = q[..., 0] * 4096 + q[..., 1] * 64 + q[..., 2]
+        vals, counts = np.unique(code, return_counts=True)
+        bg = a[code == vals[counts.argmax()]].mean(axis=0)
+        dist = np.sqrt(((a - bg) ** 2).sum(axis=2))
+        G = np.clip((dist - 40) / 40, 0, 1)[..., None]  # 背景との色の差 → ポケモンらしさ (0〜1)
+        out = []
+        for k in self.available(keys):
+            best = -1.0
+            for h, w, m, tc, m2, te in self._prep(k, H):
+                if w > G.shape[1] or h > G.shape[0]:
+                    continue
+                full = np.ones((h, w), bool)
+                t = _unit(m.astype(np.float32)[..., None][full])
+                best = max(best, _best(G, h, w, full, t))
+            out.append((k, best))
+        out.sort(key=lambda x: -x[1])
+        return out
+
     def rank(self, crop: Image.Image, keys, use_edges=True):
         """戻り値: [(キー, 色の一致度, 輪郭の一致度), ...] (色+輪郭の平均の高い順。use_edges=False なら色だけ)"""
         h_ = H if use_edges else H_ALL

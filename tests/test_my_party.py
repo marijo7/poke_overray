@@ -167,3 +167,29 @@ class TestOppNickname(unittest.TestCase):
             st.label_nickname("タマ", "ニンフィア", side="me")
             self.assertEqual(len(db.list()), 1)  # 自分のは保存する
             self.assertFalse((Path(d) / "x").exists())
+
+
+class TestMegaShape(unittest.TestCase):
+    """メガリザードン X/Y は形で選ぶ (色違いの Y は黒いので、色で比べると X と取り違える)"""
+
+    def test_shiny_mega_y_by_shape(self):
+        import numpy as np
+        from overlay.champ_icons import ChampionIcons
+        c = ChampionIcons()
+        if not (c.path("Charizard-Mega-X") and c.path("Charizard-Mega-Y")):
+            self.skipTest("Champions の画像が無い")
+        rec = Recognizer.__new__(Recognizer)
+        rec.champ = c
+        ic = Image.open(c.path("Charizard-Mega-Y")).convert("RGBA")
+        ic = ic.crop(ic.getbbox())
+        a = np.asarray(ic).astype(float)
+        r, g, b = a[..., 0], a[..., 1], a[..., 2]
+        orange = (r > g + 40) & (r > 128) & (b < 128)
+        for i in range(3):
+            a[..., i][orange] = 40  # 色違い風に黒くする
+        ic = Image.fromarray(a.astype("uint8"), "RGBA")
+        ic.thumbnail((76, 76))
+        bg = Image.new("RGBA", (80, 96), (200, 90, 130, 255))
+        bg.alpha_composite(ic, ((80 - ic.width) // 2, (96 - ic.height) // 2))
+        self.assertEqual(rec.pick_mega_by_shape(bg.convert("RGB"), ["Charizard-Mega-X", "Charizard-Mega-Y"]),
+                         "Charizard-Mega-Y")
