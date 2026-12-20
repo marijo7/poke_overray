@@ -156,7 +156,7 @@ def make_handler(app: App):
 
                 roster = app.usage.roster()
                 by_species = {}
-                for k in roster:  # Champions で使える、姿の違うフォルム (シャリタツ・ロトム等。性別違いは除く)
+                for k in roster:  # Champions で使える、姿の違うフォルム (シャリタツ・ロトム・イダイトウのオス/メス等)
                     by_species.setdefault((resolve(k, app.usage) or {}).get("species"), []).append(k)
 
                 def brief(k):
@@ -166,7 +166,7 @@ def make_handler(app: App):
                 def dec(k):  # パーティのポケモン: 名前・画像、メガシンカ後の姿の一覧、切り替えられる姿の一覧
                     info = resolve(k, app.usage) or {}
                     forms = list(dict.fromkeys(by_species.get(info.get("species"), [])))
-                    if len(forms) < 2 or any(f.endswith(("-F", "-M")) for f in forms):
+                    if len(forms) < 2:  # (性別でデータが違うもの (イダイトウ・イエッサン等) も、♀/♂ の読み違いを直せるように)
                         forms = []
                     return dict(brief(k), megas=[brief(f) for f in mega_forms_of(k)],
                                 forms=[dict(brief(f), megas=[brief(m) for m in mega_forms_of(f)]) for f in forms])
