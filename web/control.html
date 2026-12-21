@@ -59,7 +59,6 @@
   .chip.unknown input { width: 120px; }
   .chip.unknown { flex-wrap: wrap; }
   .chip .cands { flex-basis: 100%; font-size: 12px; color: var(--sub); padding: 2px 4px; }
-  #nickunknown .cands button { font-size: 12px; padding: 1px 8px; margin: 2px 2px 0 0; border: 1px solid var(--accent); border-radius: 999px; background: var(--panel); color: var(--accent); }
   .chip .fixbtn { font-size: 11px; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; color: var(--sub); }
   #oppparty .chip { flex-wrap: wrap; }
   .chip .fixbox { display: flex; flex-basis: 100%; gap: 4px; align-items: center; flex-wrap: wrap; padding: 4px 2px 2px; }
@@ -150,19 +149,11 @@
       <p class="hint">選出画面のアイコンから自動で入ります。未登録のアイコンは名前を入れるか候補のボタンを押すと登録され、次回から自動で認識します。推定や登録が間違っていたら「修正」で正しいポケモンを選んでください (アイコンも覚え直します)。対戦中に名前を読み取った相手も追加されます。</p>
     </div>
     <div class="panel">
-      <h2>ニックネーム</h2>
-      <div id="nickunknown"></div>
-      <div class="chips" id="nicklist" style="margin-top:6px"></div>
-      <p class="hint">ポケモン名の代わりにニックネームが表示される場合、何のポケモンか一度入力すれば、以後は自動で認識します。
-        未登録の入力欄は対戦ごとに消えます (登録済みのものは残ります)。
-        相手のニックネームは保存せず、その対戦の間だけ覚えます。そのポケモンを以前に名前で認識していれば、名前の横の顔画像で自動判定します。</p>
-    </div>
-    <div class="panel">
       <details id="iconsection">
         <summary><h2 style="display:inline">登録済みアイコン</h2> <span class="hint" id="iconcount"></span>
           <span class="hint">(間違えて登録したものを消すとき開く)</span></summary>
         <div class="chips" id="iconlist" style="margin-top:8px"></div>
-        <p class="hint">「顔」は対戦中の名前の横の画像で、メガシンカやニックネームの判定に使います。間違えて登録したものは × で削除できます。</p>
+        <p class="hint">「顔」は対戦中の名前の横の画像で、メガシンカや、名前が読めないとき (ニックネーム等) の判定に使います。間違えて登録したものは × で削除できます。</p>
       </details>
     </div>
     <div class="panel">
@@ -331,8 +322,8 @@
       return `<div class="slot" data-id="${esc(s.id)}">
         <div><span class="hint">${esc(s.label)}</span></div>
         <div class="now">${esc(name)}${src}</div>
-        <div class="ocr">OCR: ${esc(d.text || "(なし)")} ${d.match ? `→ ${esc(d.match)} (${d.score})${d.via === "nickname" ? " [ニックネーム]" : d.via === "portrait" ? " [顔画像で判定]" : ""}` : ""}
-          ${d.via === "unknown" ? '<br><b>未登録のニックネーム</b>: 下で何のポケモンか選ぶと覚えます' : ""}
+        <div class="ocr">OCR: ${esc(d.text || "(なし)")} ${d.match ? `→ ${esc(d.match)} (${d.score})${d.via === "portrait" ? " [顔画像で判定]" : d.via === "image" ? " [絵で判定]" : ""}` : ""}
+          ${d.via === "unknown" ? '<br><b>名前も絵も分からない</b>: 下の「手動で選ぶ」で選んでください' : ""}
           ${d.portrait ? `<br>顔画像: ${esc(d.portrait.match)} (${d.portrait.score})` : ""}</div>
         <div class="ctl"><input list="pokelist" placeholder="手動で選ぶ (名前を入力)" data-slot="${esc(s.id)}"><button data-clear="${esc(s.id)}">消す</button></div>
       </div>`;
@@ -453,41 +444,6 @@
     setTimeout(() => ($("markermsg").textContent = ""), 4000);
   };
   $("forgetmarker").onclick = async () => { await post("/api/forget_marker"); $("markermsg").textContent = "消しました"; setTimeout(() => ($("markermsg").textContent = ""), 2500); };
-
-  // ---- ニックネーム ----
-  let lastUnknown = "";
-  function renderUnknownNicks(list) {
-    const sig = JSON.stringify(list);
-    if (sig === lastUnknown || $("nickunknown").contains(document.activeElement)) return;
-    lastUnknown = sig;
-    loadNicknames();  // 自動で登録されたものも一覧に出す
-    $("nickunknown").innerHTML = list.map((n) => `<div class="row" style="margin:4px 0">
-        <span class="tag">${n.side === "me" ? "自分" : "相手"}</span><b>${esc(n.nick)}</b> =
-        <input list="pokelist" placeholder="何のポケモン？" data-nick="${esc(n.nick)}" style="flex:1;min-width:0">
-        ${(n.cands || []).length ? `<div class="cands" style="flex-basis:100%">絵が近い: ${n.cands.map((c) =>
-          `<button data-nick-label="${esc(n.nick)}" data-nick-name="${esc(c.key)}">${esc(c.display)}</button>`).join("")}</div>` : ""}</div>`).join("");
-  }
-  $("nickunknown").addEventListener("click", async (e) => {  // 候補のボタン
-    if (!e.target.dataset.nickLabel) return;
-    await post("/api/nickname", { nick: e.target.dataset.nickLabel, name: e.target.dataset.nickName });
-    lastUnknown = ""; myLoaded = false; loadNicknames();
-  });
-  $("nickunknown").addEventListener("change", async (e) => {
-    const nick = e.target.dataset.nick, name = e.target.value.trim();
-    if (!nick || !name) return;
-    const r = await post("/api/nickname", { nick, name });
-    if (!r.ok) alert("登録できませんでした (ポケモン名を確認してください)");
-    lastUnknown = ""; myLoaded = false; loadNicknames();
-  });
-  async function loadNicknames() {
-    const list = await (await fetch("/api/nicknames")).json();
-    $("nicklist").innerHTML = list.map((n) => `<span class="chip">${esc(n.nick)} = ${esc(n.display)}${n.auto ? '<span class="tag" title="絵から自動で登録。違っていたら × で消してください">自動</span>' : ""}
-      <button data-nickdel="${esc(n.nick)}" title="削除">×</button></span>`).join("") || '<span class="hint">登録はまだありません</span>';
-  }
-  $("nicklist").addEventListener("click", async (e) => {
-    const nick = e.target.dataset.nickdel; if (!nick) return;
-    await post("/api/nickname_delete", { nick }); loadNicknames();
-  });
 
   // ---- 画面レイアウト (スマホ版 / Switch 版) ----
   $("presetapply").onclick = async () => {
@@ -611,7 +567,6 @@
       const sig = JSON.stringify(st.slots);
       if (sig !== lastSig && !$("slots").contains(document.activeElement)) { lastSig = sig; renderSlots(st); }
       if (!myLoaded) { renderMyParty(st.parties.me); myLoaded = true; }
-      renderUnknownNicks(st.unknown_nicks || []);
       renderPvDebug(st.preview_debug || {}, st.status);
       const oppSig = JSON.stringify(st.parties.opp);
       const oppSig2 = oppSig + JSON.stringify(st.icon_guesses || {});
@@ -627,7 +582,7 @@
 
   (async () => {
     const cfg = await (await fetch("/api/config")).json();
-    regions = cfg.regions; preview = cfg.preview; renderRegions(); loadNicknames();
+    regions = cfg.regions; preview = cfg.preview; renderRegions();
     $("preset").innerHTML = Object.entries(cfg.presets || {}).map(([k, v]) => `<option value="${k}" ${k === cfg.layout ? "selected" : ""}>${esc(v)}</option>`).join(""); loadIcons(); loadPokemon(); loadFontSettings(); tick();
   })();
 </script>

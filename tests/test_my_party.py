@@ -72,6 +72,14 @@ class TestMyPartyRead(unittest.TestCase):
         self.assertEqual(len(st.parties["me"]), 6)
         self.assertEqual(st.parties["me"][-1], "ガブリアス")
 
+    def test_nickname_decided_by_image(self):
+        # 名前がポケモン名でない (ニックネーム) ときは絵で決める。ニックネームは覚えない
+        rec, st = self.make([["ヤバソチャ"], ["ドリュウズ"], ["バンギラス"], ["ムクホーク"], ["ミロカロス"], ["もちまる"]])
+        rec.my_icon_guess = lambda frame, pv, i, n: ("Garchomp", ["Garchomp"])
+        self.run_frames(rec, 1)
+        self.assertEqual(resolve(st.parties["me"][-1], st.usage)["species"], "ガブリアス")
+        self.assertFalse(any(m.startswith("nick:") for m in st.parties["me"]))
+
     def test_remembered_form(self):
         # 対戦の履歴で直して覚えた姿 (色違いののびたすがた) を、選出画面の「シャリタツ」に使う
         rec, st = self.make([["シャリタツ"], ["ヘイラッシャ"], ["ボーマンダ"], ["ニンフィア"], ["キラフロル"], ["ドドゲザン"]])
@@ -147,26 +155,6 @@ class TestBattleScreen(unittest.TestCase):
         self.assertTrue(rec.battle_screen(frame, cfg))   # 色で分からなくても名前で
         self.assertTrue(rec.battle_screen(frame, cfg))   # 数秒は名前を読まずにそのまま
         self.assertEqual(len(calls), 1)
-
-
-class TestOppNickname(unittest.TestCase):
-    """相手のニックネームは保存せず、その対戦の間だけ覚える"""
-
-    def test_opp_nick_not_saved(self):
-        from overlay.nicknames import NicknameDB
-        with tempfile.TemporaryDirectory() as d:
-            db = NicknameDB(Path(d) / "nick.json")
-            st = State(UsageDB(), nicknames=db)
-            st.add_unknown_nick("ポチ", "opp")
-            st.label_nickname("ポチ", "ガブリアス")
-            self.assertEqual(db.list(), [])  # 保存しない
-            self.assertEqual(resolve(st.nick_match("ポチ", "opp"), st.usage)["species"], "ガブリアス")
-            self.assertIsNone(st.nick_match("ポチ", "me"))
-            st.reset()
-            self.assertIsNone(st.nick_match("ポチ", "opp"))  # 次の対戦では忘れる
-            st.label_nickname("タマ", "ニンフィア", side="me")
-            self.assertEqual(len(db.list()), 1)  # 自分のは保存する
-            self.assertFalse((Path(d) / "x").exists())
 
 
 class TestMegaShape(unittest.TestCase):

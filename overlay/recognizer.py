@@ -20,7 +20,7 @@ from .gender import crop as crop_rect
 from .gender import detect_gender
 from .names import (NameMatcher, base_stats, form_abilities_ja, gender_variant, is_mega, loose, mega_forms,
                     mega_forms_of, normalize, resolve, type_name_ja, types_of, with_gender)
-from .nicknames import NicknameDB, clean_nick, looks_like_name, nick_key
+from .nicknames import looks_like_name
 from .type_icons import TypeIcons
 from .ocr import create_ocr, preprocess
 
@@ -32,11 +32,8 @@ class State:
 
     PARTY_SIZE = 6
 
-    def __init__(self, usage_db, my_party=None, icons=None, nicknames=None):
+    def __init__(self, usage_db, my_party=None, icons=None):
         self.usage = usage_db
-        self.nicknames = nicknames if nicknames is not None else NicknameDB()  # 自分のニックネーム (保存する)
-        self.opp_nicks = NicknameDB(path=None)  # 相手のニックネーム: その対戦の間だけ覚える (保存しない)
-        self.unknown_nicks = {}  # nick_key -> {"nick", "side"}: 何のポケモンか分からないニックネーム
         self.icons = icons     # IconDB (選出画面のアイコン照合)
         self.icon_crops = {}   # 未登録アイコンの切り出し画像 uid -> PIL.Image
         self.type_crops = {}   # uid -> ((左のタイプ 余白付き, 余白なし), (右のタイプ 余白付き, 余白なし))
@@ -115,43 +112,6 @@ class State:
         self.icon_guess.pop(uid, None)
         self.parties["opp"] = [key if m == "icon:" + uid else m for m in self.parties["opp"]]
 
-    def nick_match(self, text, side="me"):
-        """ニックネーム → ポケモン。相手のはその対戦で教えてもらった分だけ (別の人の同じニックネームと混ざらないように)"""
-        return (self.opp_nicks if side == "opp" else self.nicknames).match(text)
-
-    def add_unknown_nick(self, nick, side, cands=None):
-        """cands: 絵から見て近いポケモン (設定画面で候補のボタンにする)"""
-        with self.lock:
-            k = nick_key(nick)
-            for k2, v in self.unknown_nicks.items():  # 1 文字だけ読み違えた同じニックネーム (田所浩二 / 田所浩三) はまとめる
-                if k2 != k and v["side"] == side and len(k) >= 3 and \
-                        difflib.SequenceMatcher(None, k, k2).ratio() >= 0.7:
-                    k = k2
-                    break
-            item = self.unknown_nicks.setdefault(k, {"nick": clean_nick(nick), "side": side, "cands": []})
-            if cands:
-                item["cands"] = list(cands)
-
-    def label_nickname(self, nick, name, side=None):
-        """ニックネームに対応するポケモンを登録し、パーティ内の仮表示 (nick:) を置き換える。戻り値: 登録したキー"""
-        with self.lock:
-            info = self._resolve(name)
-            if not info or not info.get("species"):
-                return None
-            key = info["key"]
-            k = nick_key(nick)
-            item = self.unknown_nicks.pop(k, None)
-            if (side or (item or {}).get("side")) == "opp":
-                self.opp_nicks.set(nick, key)  # 相手のニックネームは保存しない (この対戦の間だけ)
-            else:
-                self.nicknames.set(nick, key)
-            for side in ("me", "opp"):
-                self.parties[side] = [key if (m.startswith("nick:") and nick_key(m[5:]) == k) else m
-                                      for m in self.parties[side]]
-            self.base_my = [key if (m.startswith("nick:") and nick_key(m[5:]) == k) else m for m in self.base_my]
-            self.version += 1
-            return key
-
     def label_icon(self, uid, name):
         """選出画面の相手アイコンに名前を付ける (未登録の登録・推定や登録の間違いの修正)。戻り値: 登録したキー"""
         with self.lock:
@@ -209,8 +169,6 @@ class State:
             self.icon_crops.clear()
             self.type_crops.clear()
             self.icon_guess.clear()
-            self.unknown_nicks.clear()  # 未登録ニックネームの入力欄も対戦ごとに消す (登録済みのニックネームは残す)
-            self.opp_nicks.items.clear()  # 相手のニックネームは対戦ごとに忘れる
             self.mega_used.clear()
             self.member_uid.clear()
             self.icon_fixed.clear()
@@ -248,10 +206,8 @@ class State:
                              "cands": [{"key": c, "display": self._resolve(c)["display"]} for c in g["cands"][:6]],
                              "guess": g.get("guess")}
                        for uid, g in self.icon_guess.items()}
-            unknown = [dict(v, cands=[{"key": c, "display": self._resolve(c)["display"]} for c in v.get("cands", [])])
-                       for v in self.unknown_nicks.values()]
             dbg = {k: v for k, v in self.debug.items() if k == "preview" or k.startswith(("my", "icon"))}
-            return {"version": self.version, "slots": slots, "parties": parties, "unknown_nicks": unknown,
+            return {"version": self.version, "slots": slots, "parties": parties,
                     "preview_debug": dbg, "hud_debug": self.debug.get("hud"),
                     "icon_guesses": guesses,
                     "history": parties["opp"],  # 旧形式との互換
@@ -280,7 +236,6 @@ class Recognizer(threading.Thread):
             log.info("ほとんど同じ顔画像 %d 枚を整理しました", n)
         self.portrait_pending = {}  # region id -> (候補フォルム, 連続回数)
         self.champ = ChampionIcons()  # Champions のポケモン画像 (選出画面のアイコンの推定用)
-        self.pending_nick = {}      # region id -> 未登録ニックネームを続けて読んだ回数
         self.layout_votes = {}      # 他の画面レイアウトで選出画面が読めた回数
         self.region_votes = {}      # 対戦画面の別の名前欄の位置で多く読めた回数
         self.autofit_job = None     # 設定画面から頼まれた範囲の自動調整
@@ -385,7 +340,7 @@ class Recognizer(threading.Thread):
         for lay in layouts:
             if lay not in PRESETS or not PRESETS[lay].get("fit"):
                 continue
-            r = autofit_frame(frame, lay, self.ocr, self.matcher, self.state.nicknames, scale)
+            r = autofit_frame(frame, lay, self.ocr, self.matcher, None, scale)
             log.info("自動調整 (%s 基準, 確からしさ %.2f): %s", PRESETS[lay]["label"], r.get("quality", 0),
                      " / ".join(r["messages"]))
             if res is None or (r["ok"], r.get("quality", 0)) > (res["ok"], res.get("quality", 0)):
@@ -645,27 +600,15 @@ class Recognizer(threading.Thread):
                     self.preview_my_score[i] = score
                 g = (detect_gender(crop_rect(frame, _lerp(pv["my_gender_first"], pv["my_gender_last"], i, n)))
                      if pv.get("my_gender_first") else None)
-                if not sp and texts:
-                    nick = self.state.nicknames.match(text)  # 登録済みのニックネーム
-                    if nick:
-                        nsp = resolve(nick, self.state.usage)["species"]
-                        self.preview_my[i] = self.remembered_form(with_gender(nick.split("#")[0], nsp, g, self.state.usage), cfg)
+                if not sp and texts and looks_like_name(text) and not cur:
+                    # ポケモン名ではない (ニックネーム等) → 名前の右の絵を Champions の画像と比べる
+                    guess, _ = self.my_icon_guess(frame, pv, i, n)
+                    if guess:
+                        self.preview_my[i] = with_gender(guess, resolve(guess, self.state.usage)["species"], g, self.state.usage)
                         self.preview_my_score[i] = 1.0
-                        continue
-                    if looks_like_name(text):
-                        # 未登録のニックネーム → 名前の右の絵を Champions の画像と比べる。はっきり分かれば自動で登録
-                        guess, cands = self.my_icon_guess(frame, pv, i, n)
-                        if guess:
-                            key = with_gender(guess, resolve(guess, self.state.usage)["species"], g, self.state.usage)
-                            self.state.nicknames.set(text, key, auto=True)
-                            self.preview_my[i] = key
-                            self.preview_my_score[i] = 1.0
-                            log.info("ニックネーム「%s」を絵から %s と判定して登録", clean_nick(text),
-                                     resolve(key, self.state.usage)["display"])
-                            continue
-                        self.preview_my[i] = "nick:" + clean_nick(text)  # 分からなければ仮表示して、設定画面で選んでもらう
-                        self.state.add_unknown_nick(text, "me", cands)
-                        continue
+                        log.info("自分の %d 匹目: 名前が読めないので絵から %s と判定", i + 1,
+                                 resolve(guess, self.state.usage)["display"])
+                    continue
                 if sp:
                     icon = (crop_with_margin(frame, _lerp(pv["my_icon_first"], pv["my_icon_last"], i, n))[0]
                             if pv.get("my_icon_first") else None)
@@ -873,9 +816,6 @@ class Recognizer(threading.Thread):
             if sp and unknown and sp not in party and read[1] >= 0.88:
                 ok.add(side)  # 分からなかった枠のポケモン (はっきり読めたときだけ)
                 continue
-            if not sp and read[2]:  # 登録済みのニックネーム
-                nick = self.state.nick_match(read[3], side)
-                sp = resolve(nick, usage).get("species") if nick else None
             if sp in party:
                 ok.add(side)
             elif side not in ok:
@@ -891,7 +831,6 @@ class Recognizer(threading.Thread):
         if not self.battle_screen(frame, cfg):
             self.state.status["screen"] = "対戦画面以外"
             self.pending.clear()
-            self.pending_nick.clear()
             self.check_result(frame, cfg, scale)
             return
         self.state.status["screen"] = "対戦"
@@ -907,27 +846,18 @@ class Recognizer(threading.Thread):
             species, score = self.fit_to_party(r.get("side", "opp"), species, score, texts)
             hint, via = None, "name"
             if not species and texts and looks_like_name(text):
-                # ポケモン名ではない = ニックネーム。登録済みならそれ、無ければ顔画像で判定
-                hint, via = self.state.nick_match(text, r.get("side", "opp")), "nickname"
-                if not hint:
-                    hint, via = self.identify_by_portrait(frame, r), "portrait"
+                # ポケモン名ではない (ニックネーム等) → 名前の横の絵で判定 (覚えた顔 → パーティの Champions の画像)
+                hint, via = self.identify_by_portrait(frame, r), "portrait"
                 if not hint:
                     hint, via = self.identify_by_champion(frame, r), "image"
-                    if hint and r.get("side") == "me" and self.last_champ_margin >= 0.10:
-                        self.state.nicknames.set(text, hint, auto=True)  # はっきりしていれば自分のニックネームとして覚える
                 if hint:
                     info = resolve(hint, self.state.usage)
                     species, score = info["species"], 0.9
-                else:
-                    self.pending_nick[r["id"]] = self.pending_nick.get(r["id"], 0) + 1
-                    if self.pending_nick[r["id"]] >= need:  # 続けて読めた名前だけ未登録として出す
-                        self.state.add_unknown_nick(text, r.get("side", "opp"))
             self.state.debug[r["id"]] = {"text": text, "match": species, "score": round(score, 2),
                                          "via": via if species else ("unknown" if hint is None and texts else None)}
             if not species:
                 self.pending.pop(r["id"], None)
                 continue
-            self.pending_nick.pop(r["id"], None)
             self.battle_seen = True  # 対戦画面でポケモンを読み取った
             prev, count = self.pending.get(r["id"], (None, 0))
             count = count + 1 if prev == species else 1
@@ -954,7 +884,7 @@ class Recognizer(threading.Thread):
                                         specific=bool(gkey))
                     if r.get("side", "opp") == "opp":
                         self.assign_seen_to_icon(ident)
-                if via in ("name", "nickname") and r.get("portrait"):
+                if via == "name" and r.get("portrait"):
                     self.learn_base_portrait(frame, r, gkey or species)
             if r.get("portrait"):
                 self.check_mega(frame, r, cfg)
@@ -1123,13 +1053,6 @@ class Recognizer(threading.Thread):
         if species and species in known:
             return species, score
         text = " / ".join(texts or [])
-        if not species and text:
-            if self.state.nick_match(text, side):
-                return species, score  # 登録済みのニックネーム → いつもの処理に任せる
-            k = nick_key(text)
-            for m in party:  # まだ何のポケモンか分からない自分のニックネーム
-                if m.startswith("nick:") and difflib.SequenceMatcher(None, k, nick_key(m[5:])).ratio() >= 0.7:
-                    return species, score
         best, best_r = None, 0.0
         for t in texts or []:
             nt = normalize(t)
@@ -1163,7 +1086,7 @@ class Recognizer(threading.Thread):
             sp, sc = self.matcher.match(t)
             if sp and sc > score:
                 species, score = sp, sc
-        if not species and not (texts and self.state.nick_match(text, r.get("side", "opp"))):
+        if not species:
             # 読めなかったら、白い文字だけを取り出してもう一度 (選出画面の文字で効果があった方法)
             texts2 = self.ocr.recognize(self.white_text(crop))
             for t in texts2:
